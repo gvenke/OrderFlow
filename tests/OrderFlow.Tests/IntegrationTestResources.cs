@@ -15,6 +15,7 @@ internal sealed class IntegrationTestResources : IDisposable
     private readonly string _brokerUser;
     private readonly string _brokerPassword;
     private readonly string _brokerHost;
+    private static List<Func<Task>> _cleanupTasks = new();
 
     public IntegrationTestResources(IConfiguration settings)
     {
@@ -83,4 +84,16 @@ internal sealed class IntegrationTestResources : IDisposable
 
     private static string Required(IConfiguration settings, string key) =>
         settings[key] ?? throw new InvalidOperationException($"Missing integration test setting '{key}'.");
+
+    internal static void AddCleanupTask(Func<Task> action)
+    {
+        _cleanupTasks.Add(action);
+    }
+
+    internal static void ClearCleanupTasks() {
+        _cleanupTasks.Clear();
+    }
+
+    internal static IEnumerable<Func<Task>> GetCleanupTasks() => _cleanupTasks;
+
 }

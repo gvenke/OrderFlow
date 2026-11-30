@@ -9,6 +9,8 @@ public interface IEvent
     Guid CorrelationId { get; }
 }
 
+public interface IPayment;
+
 public record OrderSubmitted(
     Guid CorrelationId,
     Guid ProductId,

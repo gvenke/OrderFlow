@@ -8,6 +8,14 @@ using System.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Give the health listener its own port when the launcher supplies no URL or port.
+if (string.IsNullOrWhiteSpace(builder.Configuration["urls"])
+    && string.IsNullOrWhiteSpace(builder.Configuration["http_ports"])
+    && string.IsNullOrWhiteSpace(builder.Configuration["https_ports"]))
+{
+    builder.Configuration["urls"] = "http://127.0.0.1:5102";
+}
+
 var connectionString = builder.Configuration.GetConnectionString("Inventory")
     ?? throw new InvalidOperationException("ConnectionStrings:Inventory is missing.");
 

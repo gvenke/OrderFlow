@@ -1,8 +1,9 @@
-﻿{
+{
   "$schema": "https://json.schemastore.org/launchsettings.json",
   "profiles": {
     "OrderFlow.Inventory": {
       "commandName": "Project",
+      "applicationUrl": "http://127.0.0.1:5102",
       "dotnetRunMessages": true,
       "environmentVariables": {
         "DOTNET_ENVIRONMENT": "Development"

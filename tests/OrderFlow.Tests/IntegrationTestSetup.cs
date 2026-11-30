@@ -330,7 +330,13 @@ public sealed class IntegrationTestSetup
         {
             try
             {
-                await OrderWorkflowTests.CleanupTestRowsAsync();
+                foreach (Func<Task> a in IntegrationTestResources.GetCleanupTasks())
+                {
+                    await a();
+                }
+
+                
+                //await OrderWorkflowTests.CleanupTestRowsAsync();
             }
             catch (Exception exception)
             {
@@ -338,6 +344,7 @@ public sealed class IntegrationTestSetup
             }
             finally
             {
+                IntegrationTestResources.ClearCleanupTasks();
                 _deployedSettings = null;
             }
         }

@@ -13,5 +13,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OrderFlow.Contracts\OrderFlow.Contracts.csproj" />
+    <ProjectReference Include="..\OrderFlow.SharedInfrastructure\OrderFlow.SharedInfrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Domain\" />
+    <Folder Include="Infrastructure\Consumers\" />
   </ItemGroup>
 </Project>
