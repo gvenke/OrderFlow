@@ -1,5 +1,6 @@
 ﻿
 using OrderFlow.Application.Abstractions;
+using OrderFlow.Contracts.Events;
 using OrderFlow.Domain.Orders;
 
 namespace OrderFlow.Application.Orders;
@@ -8,13 +9,16 @@ public class OrderEventService
 {
     private readonly IOrderRepository _repository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IIntegrationEventPublisher _publisher;
 
     public OrderEventService(
         IOrderRepository repository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IIntegrationEventPublisher publisher)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
+        _publisher = publisher;
     }
 
     public async Task ApplyAsync(
@@ -30,7 +34,13 @@ public class OrderEventService
             throw new KeyNotFoundException(
                 $"Order not found: {correlationId}");
 
+        var previousStatus = order.Status;
         transition(order);
+        if (order.Status == previousStatus)
+            return;
+
+        await _publisher.PublishAsync(
+            new OrderStatusChanged(order.CorrelationId, order.Id), cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(
             cancellationToken);

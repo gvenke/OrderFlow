@@ -32,16 +32,21 @@ public class CancelOrderHandler
         if (order is null)
             return false;
 
-        var wasCancelling = order.Status == OrderStatus.Cancelling;
+        var previousStatus = order.Status;
         order.Cancel();
 
-        if (!wasCancelling && order.Status == OrderStatus.Cancelling)
+        if (previousStatus == order.Status)
+            return true;
+
+        if (order.Status == OrderStatus.Cancelling)
         {
             await _publisher.PublishAsync(
                 new OrderCancellationRequested(order.CorrelationId),
                 cancellationToken);
         }
 
+        await _publisher.PublishAsync(
+            new OrderStatusChanged(order.CorrelationId, order.Id), cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return true;
     }

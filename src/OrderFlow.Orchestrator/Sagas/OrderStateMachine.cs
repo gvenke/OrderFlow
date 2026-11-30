@@ -95,6 +95,7 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
             Ignore(ReleaseInventoryFaulted),
             When(InventoryReserved)
                 .Then(context => context.Saga.ClearInventoryRecovery())
+                .Publish(context => new OrderReadyForPayment(context.Saga.CorrelationId))
                 .TransitionTo(AwaitingPayment),
             When(InventoryRejected)
                 .Publish(context => new OrderFailed(

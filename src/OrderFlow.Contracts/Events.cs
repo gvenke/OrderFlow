@@ -39,6 +39,8 @@ public record ReserveInventory(
     int Quantity) : IEvent;
 
 public record InventoryReserved(Guid CorrelationId) : IEvent;
+public record OrderReadyForPayment(Guid CorrelationId) : IEvent;
+public record OrderStatusChanged(Guid CorrelationId, int OrderId) : IEvent;
 
 public record InventoryRejected(
     Guid CorrelationId,

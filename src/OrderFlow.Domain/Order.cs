@@ -84,12 +84,18 @@ public class Order
             Status = OrderStatus.Processing;
     }
 
+    public void MarkAwaitingPayment()
+    {
+        if (Status is OrderStatus.Pending or OrderStatus.Processing)
+            Status = OrderStatus.AwaitingPayment;
+    }
+
     public void Complete()
     {
         if (Status == OrderStatus.Completed)
             return;
 
-        if (Status != OrderStatus.Processing)
+        if (Status is not (OrderStatus.Processing or OrderStatus.AwaitingPayment))
             throw new BusinessRuleException(
                 "Only processing orders can be completed.");
 
@@ -148,5 +154,6 @@ public enum OrderStatus
     Failed,
     Cancelling,
     Cancelled,
-    Draft
+    Draft,
+    AwaitingPayment
 }

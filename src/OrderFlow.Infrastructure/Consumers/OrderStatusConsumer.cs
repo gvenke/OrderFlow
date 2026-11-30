@@ -8,6 +8,7 @@ namespace OrderFlow.Infrastructure.Consumers;
 
 public class OrderStatusConsumer :
     IConsumer<OrderProcessingStarted>,
+    IConsumer<OrderReadyForPayment>,
     IConsumer<OrderCompleted>,
     IConsumer<OrderFailed>,
     IConsumer<OrderCancelled>
@@ -27,6 +28,12 @@ public class OrderStatusConsumer :
             order => order.StartProcessing(),
             context.CancellationToken);
     }
+
+    public Task Consume(ConsumeContext<OrderReadyForPayment> context) =>
+        _service.ApplyAsync(
+            context.Message.CorrelationId,
+            order => order.MarkAwaitingPayment(),
+            context.CancellationToken);
 
     public Task Consume(
         ConsumeContext<OrderCompleted> context)

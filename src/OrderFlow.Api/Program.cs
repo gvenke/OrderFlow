@@ -1,5 +1,6 @@
 
 using OrderFlow.Api.ExceptionHandling;
+using OrderFlow.Api.OrderUpdates;
 using OrderFlow.Application.Orders;
 using OrderFlow.Application.Orders.CreateOrder;
 using OrderFlow.Application.Orders.UpdateOrder;
@@ -28,8 +29,7 @@ builder.Services.AddProblemDetails(options =>
 builder.Services.AddOpenApi();
 builder.Services.AddApplication();
 
-builder.Services.AddInfrastructure(
-    builder.Configuration);
+builder.AddOrderUpdates();
 
 var app = builder.Build();
 
@@ -46,6 +46,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.MapControllers();
+app.MapOrderUpdates();
 
 // NEW: Health endpoints
 app.MapOrderFlowHealthChecks();

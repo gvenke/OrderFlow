@@ -95,7 +95,7 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
         var winner = submitted[winnerIndex];
         var loser = submitted[1 - winnerIndex];
 
-        await WaitForAsync("Processing", async () => (await GetOrderAsync(winner.Id)).Status);
+        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(winner.Id)).Status);
         await WaitForAsync("Failed", async () => (await GetOrderAsync(loser.Id)).Status);
         await AssertRejectionAsync(loser.CorrelationId, "Insufficient available stock.");
         Assert.AreEqual(0, await AvailableStockAsync(productId));
@@ -110,7 +110,7 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
         var id = submitted.CorrelationId;
         await WaitForAsync("AwaitingPayment", () => ReadAsync<string>(
             "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
-        await WaitForAsync("Processing", async () => (await GetOrderAsync(draft.Id)).Status);
+        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(draft.Id)).Status);
         Assert.AreEqual("Reserved", await ReservationStatusAsync(id));
         Assert.AreEqual(1, await AvailableStockAsync(productId));
 
@@ -137,7 +137,7 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
             "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id);
 
         await WaitForAsync("AwaitingPayment", ReadSagaState);
-        await WaitForAsync("Processing", async () => (await GetOrderAsync(draft.Id)).Status);
+        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(draft.Id)).Status);
         Assert.AreEqual(1, await AvailableStockAsync(productId));
 
         // Re-create the durable state left when Inventory committed but its reply never arrived.
@@ -281,7 +281,7 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
             throw new InvalidOperationException("The tracked test order was not found in the configured database.");
 
         var status = (await GetOrderAsync(orderId)).Status;
-        if (status is "Pending" or "Processing")
+        if (status is "Pending" or "Processing" or "AwaitingPayment")
         {
             using var cancellation = await Api.DeleteAsync(orderId.ToString());
             if (cancellation.StatusCode != HttpStatusCode.Conflict)

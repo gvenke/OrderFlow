@@ -29,7 +29,8 @@ public static class DependencyInjection
 
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        Action<IBusRegistrationConfigurator>? configureBus = null)
     {
         var connectionString = configuration
             .GetConnectionString("OrderFlow")
@@ -75,6 +76,7 @@ public static class DependencyInjection
             });
 
             x.AddConsumer<OrderStatusConsumer, OrderStatusConsumerDefinition>();
+            configureBus?.Invoke(x);
             //x.AddConsumer<OrderCancelledConsumer>();
         });
 
