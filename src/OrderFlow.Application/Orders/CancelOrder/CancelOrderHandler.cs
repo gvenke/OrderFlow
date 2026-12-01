@@ -46,7 +46,7 @@ public class CancelOrderHandler
         }
 
         await _publisher.PublishAsync(
-            new OrderStatusChanged(order.CorrelationId, order.Id), cancellationToken);
+            new OrderStatusChanged(order.CorrelationId, order.Id, order.Status.ToString()), cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return true;
     }

@@ -32,7 +32,7 @@ public sealed class OrdersHub : Hub
 public sealed class SignalROrderNotifications(IHubContext<OrdersHub> hub)
     : IOrderNotifications
 {
-    public Task NotifyAsync(int orderId, CancellationToken cancellationToken) =>
+    public Task NotifyAsync(int orderId, string status, CancellationToken cancellationToken) =>
         hub.Clients.Group(OrdersHub.GroupName(orderId))
-            .SendAsync("OrderChanged", orderId, cancellationToken);
+            .SendAsync("OrderChanged", new { orderId, status }, cancellationToken);
 }

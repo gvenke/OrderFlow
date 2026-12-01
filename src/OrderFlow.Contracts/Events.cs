@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -47,7 +47,7 @@ public record ReserveInventory(
 
 public record InventoryReserved(Guid CorrelationId) : IEvent;
 public record OrderReadyForPayment(Guid CorrelationId) : IEvent;
-public record OrderStatusChanged(Guid CorrelationId, int OrderId) : IEvent;
+public record OrderStatusChanged(Guid CorrelationId, int OrderId, string Status) : IEvent;
 
 public record InventoryRejected(
     Guid CorrelationId,

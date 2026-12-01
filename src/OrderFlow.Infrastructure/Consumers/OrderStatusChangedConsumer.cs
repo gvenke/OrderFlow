@@ -8,5 +8,8 @@ public sealed class OrderStatusChangedConsumer(IOrderNotifications notifications
     : IConsumer<OrderStatusChanged>
 {
     public Task Consume(ConsumeContext<OrderStatusChanged> context) =>
-        notifications.NotifyAsync(context.Message.OrderId, context.CancellationToken);
+        notifications.NotifyAsync(
+            context.Message.OrderId,
+            context.Message.Status,
+            context.CancellationToken);
 }

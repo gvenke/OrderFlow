@@ -39,7 +39,7 @@ public class SubmitOrderHandler
             await _publisher.PublishAsync(
                 new OrderCheckoutSubmitted(order.CorrelationId), cancellationToken);
             await _publisher.PublishAsync(
-                new OrderStatusChanged(order.CorrelationId, order.Id), cancellationToken);
+                new OrderStatusChanged(order.CorrelationId, order.Id, order.Status.ToString()), cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
 

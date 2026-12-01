@@ -12,38 +12,28 @@ internal static class OrderUpdatesEndpoints
     {
         var development = builder.Environment.IsDevelopment();
         var production = builder.Environment.IsProduction();
+        var orderUpdatesEnabled = development || production;
 
-        if (development)
-        {
-            builder.Services.AddSingleton<OrderEventStreams>();
-            builder.Services.AddSingleton<IOrderNotifications>(
-                services => services.GetRequiredService<OrderEventStreams>());
-        }
-        else if (production)
+        if (orderUpdatesEnabled)
         {
             builder.Services.AddAuthentication();
-            builder.Services.AddSignalR();
+            var signalR = builder.Services.AddSignalR();
+            if (production)
+                signalR.AddAzureSignalR();
+
             builder.Services.AddSingleton<IOrderNotifications, SignalROrderNotifications>();
         }
 
         builder.Services.AddInfrastructure(builder.Configuration, bus =>
         {
-            if (development || production)
+            if (orderUpdatesEnabled)
                 bus.AddConsumer<OrderStatusChangedConsumer>();
         });
     }
 
     public static void MapOrderUpdates(this WebApplication app)
     {
-        if (app.Environment.IsDevelopment())
-        {
-            app.MapGet("/api/v1/orders/{orderId:int}/events",
-                (int orderId, OrderEventStreams streams, CancellationToken cancellationToken) =>
-                    TypedResults.ServerSentEvents(
-                        streams.SubscribeAsync(orderId, cancellationToken),
-                        eventType: "OrderChanged"));
-        }
-        else if (app.Environment.IsProduction())
+        if (app.Environment.IsDevelopment() || app.Environment.IsProduction())
         {
             app.MapHub<OrdersHub>("/hubs/orders");
         }
