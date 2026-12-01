@@ -24,21 +24,19 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
     };
 
     [TestMethod]
-    public async Task DraftCanBeUpdatedListedAndCancelled()
+    public async Task CreatedOrderCanBeListedAndCancelled()
     {
-        var productId = Guid.NewGuid();
-        var draft = await CreateDraftAsync(productId, 1);
-        using var update = await Api.PutAsJsonAsync(draft.Id.ToString(), new UpdateOrderRequest(2));
-        Assert.AreEqual(HttpStatusCode.NoContent, update.StatusCode);
-        var order = await GetOrderAsync(draft.Id);
-        Assert.AreEqual(productId, order.ProductId);
-        Assert.AreEqual(2, order.Quantity);
+        var productId = await SeedStockAsync(1);
+        var order = await CreateOrderAsync(productId, 1);
+        var saved = await GetOrderAsync(order.Id);
+        Assert.AreEqual(productId, saved.ProductId);
+        Assert.AreEqual(1, saved.Quantity);
         var orders = await Api.GetFromJsonAsync<GetOrderResponse[]>("");
         Assert.IsNotNull(orders);
-        Assert.IsNotNull(Array.Find(orders, item => item.Id == draft.Id));
-        await CancelAsync(draft.Id);
-        Assert.AreEqual("Cancelled", (await GetOrderAsync(draft.Id)).Status);
-        using var submit = await Api.PutAsync($"{draft.Id}/submit", null);
+        Assert.IsNotNull(Array.Find(orders, item => item.Id == order.Id));
+        await CancelAsync(order.Id);
+        await WaitForAsync("Cancelled", async () => (await GetOrderAsync(order.Id)).Status);
+        using var submit = await Api.PutAsync($"{order.Id}/submit", null);
         Assert.AreEqual(HttpStatusCode.Conflict, submit.StatusCode);
     }
 
@@ -50,13 +48,13 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
     }
 
     [TestMethod]
-    public async Task MissingProductFailsAndCannotBeSubmittedAgain()
+    public async Task MissingProductFailsAndCannotBeSubmitted()
     {
-        var draft = await CreateDraftAsync(Guid.NewGuid(), 1);
-        var submitted = await SubmitAsync(draft.Id);
-        await WaitForAsync("Failed", async () => (await GetOrderAsync(draft.Id)).Status);
-        await AssertRejectionAsync(submitted.CorrelationId, "The product is missing from Inventory.");
-        using var repeat = await Api.PutAsync($"{draft.Id}/submit", null);
+        var order = await CreateOrderAsync(Guid.NewGuid(), 1);
+        var correlationId = await GetCorrelationIdAsync(order.Id);
+        await WaitForAsync("Failed", async () => (await GetOrderAsync(order.Id)).Status);
+        await AssertRejectionAsync(correlationId, "The product is missing from Inventory.");
+        using var repeat = await Api.PutAsync($"{order.Id}/submit", null);
         Assert.AreEqual(HttpStatusCode.Conflict, repeat.StatusCode);
     }
 
@@ -64,10 +62,10 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
     public async Task InsufficientStockFailsWithoutReducingAvailableStock()
     {
         var productId = await SeedStockAsync(1);
-        var draft = await CreateDraftAsync(productId, 2);
-        var submitted = await SubmitAsync(draft.Id);
-        await WaitForAsync("Failed", async () => (await GetOrderAsync(draft.Id)).Status);
-        await AssertRejectionAsync(submitted.CorrelationId, "Insufficient available stock.");
+        var order = await CreateOrderAsync(productId, 2);
+        var correlationId = await GetCorrelationIdAsync(order.Id);
+        await WaitForAsync("Failed", async () => (await GetOrderAsync(order.Id)).Status);
+        await AssertRejectionAsync(correlationId, "Insufficient available stock.");
         Assert.AreEqual(1, await AvailableStockAsync(productId));
     }
 
@@ -75,16 +73,17 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
     public async Task ConcurrentOrdersForLastUnitProduceExactlyOneReservation()
     {
         var productId = await SeedStockAsync(1);
-        var first = await CreateDraftAsync(productId, 1);
-        var second = await CreateDraftAsync(productId, 1);
+        var first = await CreateOrderAsync(productId, 1);
+        var second = await CreateOrderAsync(productId, 1);
 
-        var submitted = await Task.WhenAll(SubmitAsync(first.Id), SubmitAsync(second.Id));
+        var orders = new[] { first, second };
+        var correlations = await Task.WhenAll(GetCorrelationIdAsync(first.Id), GetCorrelationIdAsync(second.Id));
         string?[] outcomes = [];
         await WaitForAsync("Recorded", async () =>
         {
             outcomes = await Task.WhenAll(
-                ReservationStatusAsync(submitted[0].CorrelationId),
-                ReservationStatusAsync(submitted[1].CorrelationId));
+                ReservationStatusAsync(correlations[0]),
+                ReservationStatusAsync(correlations[1]));
             return outcomes.All(status => status is not null)
                 ? "Recorded"
                 : string.Join(", ", outcomes.Select(status => status ?? "<missing>"));
@@ -92,12 +91,12 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
 
         CollectionAssert.AreEquivalent(new[] { "Reserved", "Rejected" }, outcomes);
         var winnerIndex = Array.IndexOf(outcomes, "Reserved");
-        var winner = submitted[winnerIndex];
-        var loser = submitted[1 - winnerIndex];
+        var winner = orders[winnerIndex];
+        var loser = orders[1 - winnerIndex];
 
         await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(winner.Id)).Status);
         await WaitForAsync("Failed", async () => (await GetOrderAsync(loser.Id)).Status);
-        await AssertRejectionAsync(loser.CorrelationId, "Insufficient available stock.");
+        await AssertRejectionAsync(correlations[1 - winnerIndex], "Insufficient available stock.");
         Assert.AreEqual(0, await AvailableStockAsync(productId));
     }
 
@@ -105,24 +104,23 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
     public async Task ReservationReducesStockAndCancellationReturnsItOnce()
     {
         var productId = await SeedStockAsync(3);
-        var draft = await CreateDraftAsync(productId, 2);
-        var submitted = await SubmitAsync(draft.Id);
-        var id = submitted.CorrelationId;
+        var order = await CreateOrderAsync(productId, 2);
+        var id = await GetCorrelationIdAsync(order.Id);
         await WaitForAsync("AwaitingPayment", () => ReadAsync<string>(
             "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
-        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(draft.Id)).Status);
+        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(order.Id)).Status);
         Assert.AreEqual("Reserved", await ReservationStatusAsync(id));
         Assert.AreEqual(1, await AvailableStockAsync(productId));
 
-        using var update = await Api.PutAsJsonAsync(draft.Id.ToString(), new UpdateOrderRequest(1));
+        using var update = await Api.PutAsJsonAsync(order.Id.ToString(), new UpdateOrderRequest(1));
         Assert.AreEqual(HttpStatusCode.Conflict, update.StatusCode);
-        await CancelAsync(draft.Id);
-        await WaitForAsync("Cancelled", async () => (await GetOrderAsync(draft.Id)).Status);
+        await CancelAsync(order.Id);
+        await WaitForAsync("Cancelled", async () => (await GetOrderAsync(order.Id)).Status);
         Assert.AreEqual("Released", await ReservationStatusAsync(id));
         Assert.AreEqual(3, await AvailableStockAsync(productId));
 
-        await CancelAsync(draft.Id);
-        Assert.AreEqual("Cancelled", (await GetOrderAsync(draft.Id)).Status);
+        await CancelAsync(order.Id);
+        Assert.AreEqual("Cancelled", (await GetOrderAsync(order.Id)).Status);
         Assert.AreEqual(3, await AvailableStockAsync(productId));
     }
 
@@ -130,14 +128,13 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
     public async Task MissingReservationReplyRetriesWithoutDeductingStockAgain()
     {
         var productId = await SeedStockAsync(3);
-        var draft = await CreateDraftAsync(productId, 2);
-        var submitted = await SubmitAsync(draft.Id);
-        var id = submitted.CorrelationId;
+        var order = await CreateOrderAsync(productId, 2);
+        var id = await GetCorrelationIdAsync(order.Id);
         Task<string?> ReadSagaState() => ReadAsync<string>(
             "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id);
 
         await WaitForAsync("AwaitingPayment", ReadSagaState);
-        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(draft.Id)).Status);
+        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(order.Id)).Status);
         Assert.AreEqual(1, await AvailableStockAsync(productId));
 
         // Re-create the durable state left when Inventory committed but its reply never arrived.
@@ -162,20 +159,56 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
         Assert.AreEqual("Reserved", await ReservationStatusAsync(id));
         Assert.AreEqual(1, await AvailableStockAsync(productId));
 
-        await CancelAsync(draft.Id);
-        await WaitForAsync("Cancelled", async () => (await GetOrderAsync(draft.Id)).Status);
+        await CancelAsync(order.Id);
+        await WaitForAsync("Cancelled", async () => (await GetOrderAsync(order.Id)).Status);
         Assert.AreEqual(3, await AvailableStockAsync(productId));
     }
 
-    private static async Task<CreateOrderResponse> CreateDraftAsync(Guid productId, int quantity)
+    [TestMethod]
+    public async Task CheckoutSubmissionWaitsForAuthorizationAndCanBeRetried()
+    {
+        var productId = await SeedStockAsync(1);
+        var order = await CreateOrderAsync(productId, 1);
+        var correlationId = await GetCorrelationIdAsync(order.Id);
+        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(order.Id)).Status);
+
+        var submitted = await SubmitAsync(order.Id);
+        // Retry while the saga is still waiting for payment authorization.
+        var repeated = await SubmitAsync(order.Id);
+
+        Assert.AreEqual(correlationId, submitted.CorrelationId);
+        Assert.AreEqual(submitted, repeated);
+        await WaitForAsync("AwaitingPaymentAuthorization", () => ReadAsync<string>(
+            "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", correlationId));
+        Assert.AreEqual("Submitted", (await GetOrderAsync(order.Id)).Status);
+        Assert.AreEqual("Reserved", await ReservationStatusAsync(correlationId));
+        Assert.AreEqual(0, await AvailableStockAsync(productId));
+
+        await CancelAsync(order.Id);
+        await WaitForAsync("Cancelled", async () => (await GetOrderAsync(order.Id)).Status);
+        Assert.AreEqual("Released", await ReservationStatusAsync(correlationId));
+        Assert.AreEqual(1, await AvailableStockAsync(productId));
+    }
+
+    private static async Task<Guid> GetCorrelationIdAsync(int orderId)
+    {
+        await using var connection = await OpenAsync("OrderFlow");
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT CorrelationId FROM Orders WHERE Id = @id";
+        command.Parameters.Add("@id", SqlDbType.Int).Value = orderId;
+        return (Guid)(await command.ExecuteScalarAsync()
+            ?? throw new AssertFailedException($"Order {orderId} was not found."));
+    }
+
+    private static async Task<CreateOrderResponse> CreateOrderAsync(Guid productId, int quantity)
     {
         using var response = await Api.PostAsJsonAsync("", new CreateOrderRequest(productId, quantity));
         Assert.AreEqual(HttpStatusCode.Created, response.StatusCode, await response.Content.ReadAsStringAsync());
-        var draft = await response.Content.ReadFromJsonAsync<CreateOrderResponse>();
-        Assert.IsNotNull(draft);
-        CreatedOrders.Add(draft.Id, productId);
-        Assert.AreEqual("Draft", draft.Status);
-        return draft;
+        var order = await response.Content.ReadFromJsonAsync<CreateOrderResponse>();
+        Assert.IsNotNull(order);
+        CreatedOrders.Add(order.Id, productId);
+        Assert.AreEqual("Pending", order.Status);
+        return order;
     }
 
     private static async Task<SubmitOrderResponse> SubmitAsync(int id)
@@ -185,7 +218,7 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
         var submitted = await response.Content.ReadFromJsonAsync<SubmitOrderResponse>();
         Assert.IsNotNull(submitted);
         Assert.AreEqual(id, submitted.Id);
-        Assert.AreEqual("Pending", submitted.Status);
+        Assert.AreEqual("Submitted", submitted.Status);
         Assert.AreNotEqual(Guid.Empty, submitted.CorrelationId);
         return submitted;
     }
@@ -281,7 +314,7 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
             throw new InvalidOperationException("The tracked test order was not found in the configured database.");
 
         var status = (await GetOrderAsync(orderId)).Status;
-        if (status is "Pending" or "Processing" or "AwaitingPayment")
+        if (status is "Pending" or "Processing" or "AwaitingPayment" or "Submitted")
         {
             using var cancellation = await Api.DeleteAsync(orderId.ToString());
             if (cancellation.StatusCode != HttpStatusCode.Conflict)

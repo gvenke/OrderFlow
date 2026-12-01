@@ -41,7 +41,7 @@ public class Order
         {
             ProductId = productId,
             Quantity = quantity,
-            Status = OrderStatus.Draft,
+            Status = OrderStatus.Pending,
             CreatedAtUtc = DateTime.UtcNow
         };
     }
@@ -65,19 +65,21 @@ public class Order
         Quantity = quantity;
     }
 
-    public void Submit()
+    public bool Submit()
     {
-        if (Status != OrderStatus.Draft)
-            throw new BusinessRuleException(
-                "Only draft orders can be submitted.");
+        if (Status == OrderStatus.Submitted)
+            return false;
+        if (Status != OrderStatus.AwaitingPayment)
+            throw new BusinessRuleException("Inventory must be reserved before submitting the order.");
 
-        Status = OrderStatus.Pending;
+        Status = OrderStatus.Submitted;
+        return true;
     }
 
     public void StartProcessing()
     {
         if (Status == OrderStatus.Draft)
-            throw new BusinessRuleException("Only submitted orders can be processed.");
+            throw new BusinessRuleException("Only orders with a reservation request can be processed.");
 
         // A late or duplicate message must not overwrite a newer status.
         if (Status == OrderStatus.Pending)
@@ -155,5 +157,6 @@ public enum OrderStatus
     Cancelling,
     Cancelled,
     Draft,
-    AwaitingPayment
+    AwaitingPayment,
+    Submitted
 }

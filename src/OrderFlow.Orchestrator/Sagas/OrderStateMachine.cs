@@ -9,11 +9,14 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
     private const int MaxInventoryAttempts = 3;
 
     public State AwaitingInventory { get; private set; } = null!;
+    public State AwaitingPaymentAuthorization { get; private set; } = null!;
     public State AwaitingPayment { get; private set; } = null!;
     public State ReleasingInventory { get; private set; } = null!;
     public State ReservationNeedsRecovery { get; private set; } = null!;
     public State ReleaseNeedsRecovery { get; private set; } = null!;
 
+    public Event<OrderReservationRequested> OrderReservationRequested { get; private set; } = null!;
+    public Event<OrderCheckoutSubmitted> OrderCheckoutSubmitted { get; private set; } = null!;
     public Event<OrderSubmitted> OrderSubmitted { get; private set; } = null!;
     public Event<InventoryReserved> InventoryReserved { get; private set; } = null!;
     public Event<InventoryRejected> InventoryRejected { get; private set; } = null!;
@@ -26,6 +29,15 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
     public OrderStateMachine()
     {
         InstanceState(x => x.CurrentState);
+
+        Event(() => OrderReservationRequested, x =>
+            x.CorrelateById(context => context.Message.CorrelationId));
+
+        Event(() => OrderCheckoutSubmitted, x =>
+        {
+            x.CorrelateById(context => context.Message.CorrelationId);
+            x.OnMissingInstance(m => m.Discard());
+        });
 
         Event(() => OrderSubmitted, x =>
             x.CorrelateById(context => context.Message.CorrelationId));
@@ -70,18 +82,9 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
         });
 
         Initially(
-            When(OrderSubmitted)
-                .Then(context =>
-                {
-                    context.Saga.ProductId = context.Message.ProductId;
-                    context.Saga.Quantity = context.Message.Quantity;
-                    context.Saga.SubmittedAtUtc = DateTime.UtcNow;
-                    context.Saga.StartInventoryOperation();
-                })
-                .Publish(context => new OrderProcessingStarted(
-                    context.Saga.CorrelationId))
-                .Send(InventoryQueue, context => Reserve(context.Saga))
-                .TransitionTo(AwaitingInventory),
+            BeginReservation(OrderReservationRequested, message => (message.ProductId, message.Quantity)),
+            // Handle reservation requests already published by the previous submission flow.
+            BeginReservation(OrderSubmitted, message => (message.ProductId, message.Quantity)),
             BeginRelease());
 
         During(AwaitingInventory,
@@ -92,9 +95,11 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
 
         During(AwaitingInventory, ReservationNeedsRecovery,
             Ignore(OrderSubmitted),
+            Ignore(OrderReservationRequested),
             Ignore(ReleaseInventoryFaulted),
             When(InventoryReserved)
                 .Then(context => context.Saga.ClearInventoryRecovery())
+                // Checkout becomes available after inventory confirms the reservation.
                 .Publish(context => new OrderReadyForPayment(context.Saga.CorrelationId))
                 .TransitionTo(AwaitingPayment),
             When(InventoryRejected)
@@ -103,8 +108,19 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
                 .Finalize(),
             BeginRelease());
 
+        // This is the submit-before-webhook path. Capture will require both signals.
+        // The future webhook-first path must remember authorization until submission arrives.
         During(AwaitingPayment,
+            When(OrderCheckoutSubmitted)
+                .Then(context => context.Saga.SubmittedAtUtc = DateTime.UtcNow)
+                .TransitionTo(AwaitingPaymentAuthorization));
+
+        During(AwaitingPaymentAuthorization,
+            Ignore(OrderCheckoutSubmitted));
+
+        During(AwaitingPayment, AwaitingPaymentAuthorization,
             Ignore(OrderSubmitted),
+            Ignore(OrderReservationRequested),
             Ignore(InventoryReserved),
             Ignore(InventoryRejected),
             Ignore(InventoryDeadlineExpired),
@@ -120,7 +136,9 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
 
         During(ReleasingInventory, ReleaseNeedsRecovery,
             Ignore(OrderSubmitted),
+            Ignore(OrderReservationRequested),
             Ignore(OrderCancellationRequested),
+            Ignore(OrderCheckoutSubmitted),
             Ignore(InventoryReserved),
             Ignore(InventoryRejected),
             Ignore(ReserveInventoryFaulted),
@@ -139,6 +157,22 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
 
         SetCompletedWhenFinalized();
     }
+
+    private EventActivityBinder<OrderState, T> BeginReservation<T>(
+        Event<T> reservationRequested, Func<T, (Guid ProductId, int Quantity)> getItems)
+        where T : class =>
+        When(reservationRequested)
+            .Then(context =>
+            {
+                var (productId, quantity) = getItems(context.Message);
+                context.Saga.ProductId = productId;
+                context.Saga.Quantity = quantity;
+                context.Saga.SubmittedAtUtc = DateTime.UtcNow;
+                context.Saga.StartInventoryOperation();
+            })
+            .Publish(context => new OrderProcessingStarted(context.Saga.CorrelationId))
+            .Send(InventoryQueue, context => Reserve(context.Saga))
+            .TransitionTo(AwaitingInventory);
 
     private EventActivityBinder<OrderState, OrderCancellationRequested> BeginRelease() =>
         When(OrderCancellationRequested)

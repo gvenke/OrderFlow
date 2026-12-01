@@ -11,6 +11,13 @@ public interface IEvent
 
 public interface IPayment;
 
+public record OrderReservationRequested(
+    Guid CorrelationId,
+    Guid ProductId,
+    int Quantity) : IEvent;
+
+public record OrderCheckoutSubmitted(Guid CorrelationId) : IEvent;
+
 public record OrderSubmitted(
     Guid CorrelationId,
     Guid ProductId,
