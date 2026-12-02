@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.Configuration;
 using OrderFlow.SharedInfrastructure;
 using MassTransit;
 using MassTransit.EntityFrameworkCoreIntegration;

@@ -1,5 +1,4 @@
-﻿
-namespace OrderFlow.SharedInfrastructure.ExceptionHandling;
+﻿namespace OrderFlow.SharedInfrastructure.ExceptionHandling;
 
 public class BusinessRuleException(string message) : Exception(message)
 {

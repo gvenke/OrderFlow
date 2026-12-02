@@ -4,11 +4,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using OrderFlow.Inventory.Infrastructure;
+using OrderFlow.Inventory.Infrastructure.Persistence;
 
 #nullable disable
 
-namespace OrderFlow.Inventory.Persistence.Migrations
+namespace OrderFlow.Inventory.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
     partial class InventoryDbContextModelSnapshot : ModelSnapshot

@@ -1,5 +1,4 @@
-﻿
-using OrderFlow.Application.Abstractions;
+﻿using OrderFlow.Application.Abstractions;
 using OrderFlow.Domain.Orders;
 using OrderFlow.Contracts.Events;
 

@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace OrderFlow.Contracts.Requests;
+﻿namespace OrderFlow.Contracts.Requests;
 
 public record CreateOrderRequest(
     Guid ProductId,
@@ -10,3 +6,8 @@ public record CreateOrderRequest(
 
 public record UpdateOrderRequest(
     int Quantity);
+
+public record RecordPaymentRequest(
+    Guid PaymentId, string PaymentDesc, decimal PaymentAmt, string Status, Guid? OrderID = null, Guid? CorrelationId = null);
+
+public record UpdatePaymentRequest(string PaymentDesc, decimal PaymentAmt, string Status);

@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using OrderFlow.Domain.Orders;
+﻿using OrderFlow.Domain.Orders;
 
 namespace OrderFlow.Application.Abstractions
 {

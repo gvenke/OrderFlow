@@ -4,11 +4,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using OrderFlow.Payments.Infrastructure;
+using OrderFlow.Payments.Infrastructure.Persistence;
 
 #nullable disable
 
-namespace OrderFlow.Payments.Infrastructure.Migrations
+namespace OrderFlow.Payments.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(PaymentsDbContext))]
     partial class PaymentsDbContextModelSnapshot : ModelSnapshot

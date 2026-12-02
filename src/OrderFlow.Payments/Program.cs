@@ -1,7 +1,7 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.Payments.Application;
-using OrderFlow.Payments.Infrastructure;
+using OrderFlow.Payments.Infrastructure.Persistence;
 using OrderFlow.SharedInfrastructure.ExceptionHandling;
 
 var builder = WebApplication.CreateBuilder(args);

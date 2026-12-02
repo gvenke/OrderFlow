@@ -3,10 +3,6 @@ using OrderFlow.Application.CQRS;
 using OrderFlow.Contracts.Requests;
 using OrderFlow.Contracts.Responses;
 using OrderFlow.Domain.Orders;
-using System;
-using System.Collections.Generic;
-using System.Reflection.Metadata;
-using System.Text;
 
 namespace OrderFlow.Application.Services;
 

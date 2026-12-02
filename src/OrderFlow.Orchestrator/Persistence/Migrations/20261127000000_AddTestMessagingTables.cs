@@ -1,7 +1,5 @@
-using System;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using OrderFlow.Orchestrator.Persistence;
 
 namespace OrderFlow.Orchestrator.Persistence.Migrations
 {

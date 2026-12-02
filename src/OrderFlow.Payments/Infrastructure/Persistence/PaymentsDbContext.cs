@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.Payments.Domain;
 
-namespace OrderFlow.Payments.Infrastructure;
+namespace OrderFlow.Payments.Infrastructure.Persistence;
 
 public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options)
     : DbContext(options)

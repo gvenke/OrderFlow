@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OrderFlow.Payments.Application;
 using OrderFlow.Payments.Domain;
 
-namespace OrderFlow.Payments.Infrastructure;
+namespace OrderFlow.Payments.Infrastructure.Persistence;
 
 public class PaymentRepository(PaymentsDbContext db) : IPaymentRepository
 {

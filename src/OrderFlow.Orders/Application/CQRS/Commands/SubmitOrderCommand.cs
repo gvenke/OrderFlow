@@ -1,4 +1,3 @@
-﻿
-namespace OrderFlow.Application.CQRS;
+﻿namespace OrderFlow.Application.CQRS;
 
 public record SubmitOrderCommand(int Id);

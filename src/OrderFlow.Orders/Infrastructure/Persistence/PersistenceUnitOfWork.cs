@@ -1,5 +1,4 @@
-﻿
-using OrderFlow.Application.Abstractions;
+﻿using OrderFlow.Application.Abstractions;
 
 namespace OrderFlow.Infrastructure.Persistence;
 

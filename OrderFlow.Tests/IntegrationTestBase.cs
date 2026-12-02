@@ -1,6 +1,5 @@
 using System.Data;
 using Microsoft.Data.SqlClient;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OrderFlow.IntegrationTests;
 
 namespace OrderFlow.Tests;

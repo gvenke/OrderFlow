@@ -1,8 +1,5 @@
 ﻿using OrderFlow.Application.Abstractions;
-using OrderFlow.Contracts.Payments;
-using System;
-using System.Collections.Generic;
-using System.Text;
+using OrderFlow.Contracts.Requests;
 using System.Text.Json;
 
 namespace OrderFlow.Infrastructure.PaymentProviders

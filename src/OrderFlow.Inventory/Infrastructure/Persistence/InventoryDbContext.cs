@@ -1,12 +1,11 @@
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.Configuration;
 using OrderFlow.SharedInfrastructure;
 using MassTransit;
 using MassTransit.EntityFrameworkCoreIntegration;
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.Inventory.Domain;
 
-namespace OrderFlow.Inventory.Infrastructure;
+namespace OrderFlow.Inventory.Infrastructure.Persistence;
 
 public class InventoryDbContext(
     DbContextOptions<InventoryDbContext> options, IConfiguration? configuration = null) : DbContext(options), IMessagingSchemaContext

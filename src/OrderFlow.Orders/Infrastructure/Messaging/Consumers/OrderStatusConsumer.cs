@@ -1,5 +1,4 @@
-﻿
-using MassTransit;
+﻿using MassTransit;
 using OrderFlow.Application.Services;
 using OrderFlow.Contracts.Events;
 using OrderFlow.Domain.Orders;

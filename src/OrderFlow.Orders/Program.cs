@@ -3,7 +3,6 @@ using OrderFlow.Application.Abstractions;
 using OrderFlow.Infrastructure;
 
 using OrderFlow.SharedInfrastructure.ExceptionHandling;
-using OrderFlow.Application.Services;
 using OrderFlow.Health;
 
 var builder = WebApplication.CreateBuilder(args);

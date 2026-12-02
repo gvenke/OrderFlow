@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
-using OrderFlow.Contracts.Payments;
+using OrderFlow.Contracts.Requests;
+using OrderFlow.Contracts.Responses;
 using OrderFlow.Payments.Application;
 
 namespace OrderFlow.Payments.Controllers;

@@ -2,8 +2,8 @@ using MassTransit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.Health;
-using OrderFlow.Inventory.Consumers;
-using OrderFlow.Inventory.Infrastructure;
+using OrderFlow.Inventory.Infrastructure.Messaging.Consumers;
+using OrderFlow.Inventory.Infrastructure.Persistence;
 using System.Data;
 
 var builder = WebApplication.CreateBuilder(args);

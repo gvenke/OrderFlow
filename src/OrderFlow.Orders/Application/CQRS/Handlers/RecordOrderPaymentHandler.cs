@@ -1,5 +1,5 @@
 using OrderFlow.Application.Abstractions;
-using OrderFlow.Contracts.Payments;
+using OrderFlow.Contracts.Requests;
 
 namespace OrderFlow.Application.CQRS;
 

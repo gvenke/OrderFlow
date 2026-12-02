@@ -5,11 +5,11 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using OrderFlow.Inventory.Infrastructure;
+using OrderFlow.Inventory.Infrastructure.Persistence;
 
 #nullable disable
 
-namespace OrderFlow.Inventory.Persistence.Migrations
+namespace OrderFlow.Inventory.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
     [Migration("20261120204805_InitialInventory")]

@@ -1,23 +1,17 @@
-using System;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
-using OrderFlow.Inventory.Infrastructure;
+﻿using Microsoft.EntityFrameworkCore.Migrations;
 
-namespace OrderFlow.Inventory.Persistence.Migrations
+#nullable disable
+
+namespace OrderFlow.Inventory.Infrastructure.Persistence.Migrations
 {
-    [DbContext(typeof(InventoryDbContext))]
-    [Migration("20261127000000_AddTestMessagingTables")]
-    public class AddTestMessagingTables : Migration
+    /// <inheritdoc />
+    public partial class InitialInventory : Migration
     {
+        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // Install the test tables alongside the regular tables. The EF snapshot describes
-            // the default model, and the service selects the test mappings at runtime.
-            migrationBuilder.EnsureSchema("test");
-
             migrationBuilder.CreateTable(
                 name: "InboxState",
-                schema: "test",
                 columns: table => new
                 {
                     Id = table.Column<long>(type: "bigint", nullable: false)
@@ -40,8 +34,22 @@ namespace OrderFlow.Inventory.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "InventoryReservations",
+                columns: table => new
+                {
+                    CorrelationId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    ProductId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    Quantity = table.Column<int>(type: "int", nullable: false),
+                    Status = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: false),
+                    RejectionReason = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_InventoryReservations", x => x.CorrelationId);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "OutboxState",
-                schema: "test",
                 columns: table => new
                 {
                     OutboxId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -57,8 +65,20 @@ namespace OrderFlow.Inventory.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "StockItems",
+                columns: table => new
+                {
+                    ProductId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    AvailableQuantity = table.Column<int>(type: "int", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_StockItems", x => x.ProductId);
+                    table.CheckConstraint("CK_StockItems_AvailableQuantity", "[AvailableQuantity] >= 0");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "OutboxMessage",
-                schema: "test",
                 columns: table => new
                 {
                     SequenceNumber = table.Column<long>(type: "bigint", nullable: false)
@@ -90,13 +110,11 @@ namespace OrderFlow.Inventory.Persistence.Migrations
                     table.ForeignKey(
                         name: "FK_OutboxMessage_InboxState_InboxMessageId_InboxConsumerId",
                         columns: x => new { x.InboxMessageId, x.InboxConsumerId },
-                        principalSchema: "test",
                         principalTable: "InboxState",
                         principalColumns: new[] { "MessageId", "ConsumerId" });
                     table.ForeignKey(
                         name: "FK_OutboxMessage_OutboxState_OutboxId",
                         column: x => x.OutboxId,
-                        principalSchema: "test",
                         principalTable: "OutboxState",
                         principalColumn: "OutboxId");
                 });
@@ -104,25 +122,21 @@ namespace OrderFlow.Inventory.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_InboxState_Delivered",
                 table: "InboxState",
-                schema: "test",
                 column: "Delivered");
 
             migrationBuilder.CreateIndex(
                 name: "IX_OutboxMessage_EnqueueTime",
                 table: "OutboxMessage",
-                schema: "test",
                 column: "EnqueueTime");
 
             migrationBuilder.CreateIndex(
                 name: "IX_OutboxMessage_ExpirationTime",
                 table: "OutboxMessage",
-                schema: "test",
                 column: "ExpirationTime");
 
             migrationBuilder.CreateIndex(
                 name: "IX_OutboxMessage_InboxMessageId_InboxConsumerId_SequenceNumber",
                 table: "OutboxMessage",
-                schema: "test",
                 columns: new[] { "InboxMessageId", "InboxConsumerId", "SequenceNumber" },
                 unique: true,
                 filter: "[InboxMessageId] IS NOT NULL AND [InboxConsumerId] IS NOT NULL");
@@ -130,7 +144,6 @@ namespace OrderFlow.Inventory.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_OutboxMessage_OutboxId_SequenceNumber",
                 table: "OutboxMessage",
-                schema: "test",
                 columns: new[] { "OutboxId", "SequenceNumber" },
                 unique: true,
                 filter: "[OutboxId] IS NOT NULL");
@@ -138,15 +151,26 @@ namespace OrderFlow.Inventory.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_OutboxState_Created",
                 table: "OutboxState",
-                schema: "test",
                 column: "Created");
         }
 
+        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(name: "OutboxMessage", schema: "test");
-            migrationBuilder.DropTable(name: "OutboxState", schema: "test");
-            migrationBuilder.DropTable(name: "InboxState", schema: "test");
+            migrationBuilder.DropTable(
+                name: "InventoryReservations");
+
+            migrationBuilder.DropTable(
+                name: "OutboxMessage");
+
+            migrationBuilder.DropTable(
+                name: "StockItems");
+
+            migrationBuilder.DropTable(
+                name: "InboxState");
+
+            migrationBuilder.DropTable(
+                name: "OutboxState");
         }
     }
 }

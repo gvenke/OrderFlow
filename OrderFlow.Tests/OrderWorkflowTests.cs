@@ -1,7 +1,6 @@
 using System.Data;
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OrderFlow.Contracts.Requests;
 using OrderFlow.Contracts.Responses;
 using OrderFlow.IntegrationTests;

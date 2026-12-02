@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace OrderFlow.Contracts.Responses;
+﻿namespace OrderFlow.Contracts.Responses;
 
 public record CreateOrderResponse(
     int Id,
@@ -19,3 +15,5 @@ public record SubmitOrderResponse(
     Guid CorrelationId,
     string Status);
 
+public record RecordPaymentResponse(
+    Guid PaymentId, string PaymentDesc, decimal PaymentAmt, string Status);

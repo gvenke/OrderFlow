@@ -1,8 +1,4 @@
-﻿using OrderFlow.Contracts;
-using OrderFlow.Contracts.Events;
-using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using OrderFlow.Contracts.Events;
 
 namespace OrderFlow.Application.Abstractions
 {

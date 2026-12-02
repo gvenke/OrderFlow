@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.NetworkInformation;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Payments.Tests;
 

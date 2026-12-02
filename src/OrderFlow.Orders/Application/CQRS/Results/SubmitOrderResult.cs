@@ -1,5 +1,4 @@
-﻿
-using OrderFlow.Domain.Orders;
+﻿using OrderFlow.Domain.Orders;
 
 namespace OrderFlow.Application.CQRS;
 

@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace OrderFlow.Application.Abstractions;
+﻿namespace OrderFlow.Application.Abstractions;
 
 public interface IUnitOfWork
 {

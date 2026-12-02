@@ -1,12 +1,8 @@
-﻿
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using OrderFlow.Application.Abstractions;
+﻿using Microsoft.AspNetCore.Mvc;
 using OrderFlow.Application.Services;
 using OrderFlow.Application.CQRS;
 using OrderFlow.Contracts.Requests;
 using OrderFlow.Contracts.Responses;
-using OrderFlow.Domain.Orders;
 
 namespace OrderFlow.Orders.Presentation.Controllers;
 
@@ -99,5 +95,3 @@ public class OrdersController(CreateOrderHandler createOrder, OrderService servi
 
     }
 }
-
-

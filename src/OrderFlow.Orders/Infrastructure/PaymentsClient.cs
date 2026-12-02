@@ -1,6 +1,7 @@
-using System.Net.Http.Json;
 using OrderFlow.Application.Abstractions;
-using OrderFlow.Contracts.Payments;
+using OrderFlow.Contracts.Requests;
+using OrderFlow.Contracts.Responses;
+
 
 namespace OrderFlow.Infrastructure;
 

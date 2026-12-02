@@ -1,5 +1,4 @@
-﻿
-using MassTransit;
+﻿using MassTransit;
 using OrderFlow.Orchestrator.Persistence;
 
 namespace OrderFlow.Orchestrator.Sagas;

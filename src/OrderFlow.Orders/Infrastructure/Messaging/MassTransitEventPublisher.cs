@@ -1,5 +1,4 @@
-﻿
-using MassTransit;
+﻿using MassTransit;
 using OrderFlow.Application.Abstractions;
 using OrderFlow.Contracts.Events;
 

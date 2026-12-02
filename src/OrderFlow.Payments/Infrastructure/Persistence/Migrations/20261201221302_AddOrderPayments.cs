@@ -1,9 +1,8 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
+﻿using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace OrderFlow.Payments.Infrastructure.Migrations
+namespace OrderFlow.Payments.Infrastructure.Persistence.Migrations
 {
     /// <inheritdoc />
     public partial class AddOrderPayments : Migration

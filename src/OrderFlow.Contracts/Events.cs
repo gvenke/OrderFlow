@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Text;
-
 namespace OrderFlow.Contracts.Events;
 
 public interface IEvent
@@ -56,5 +52,3 @@ public record InventoryRejected(
 public record ReleaseInventory(Guid CorrelationId) : IEvent;
 
 public record InventoryReleased(Guid CorrelationId) : IEvent;
-
-

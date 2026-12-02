@@ -2,9 +2,9 @@
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.Contracts.Events;
 using OrderFlow.Inventory.Domain;
-using OrderFlow.Inventory.Infrastructure;
+using OrderFlow.Inventory.Infrastructure.Persistence;
 
-namespace OrderFlow.Inventory.Consumers;
+namespace OrderFlow.Inventory.Infrastructure.Messaging.Consumers;
 
 public class InventoryConsumer(InventoryDbContext db) :
     IConsumer<ReserveInventory>,

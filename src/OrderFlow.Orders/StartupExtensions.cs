@@ -1,8 +1,5 @@
-
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using OrderFlow.Application.Abstractions;
 using OrderFlow.Application.CQRS;
 using OrderFlow.Application.Services;
