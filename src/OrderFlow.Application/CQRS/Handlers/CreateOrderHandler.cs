@@ -1,10 +1,9 @@
 ﻿
 using OrderFlow.Application.Abstractions;
-using OrderFlow.Application.Orders.CreateOrder;
 using OrderFlow.Domain.Orders;
 using OrderFlow.Contracts.Events;
 
-namespace OrderFlow.Application.Orders;
+namespace OrderFlow.Application.CQRS;
 
 public class CreateOrderHandler(IOrderRepository repository, IUnitOfWork unitOfWork, IIntegrationEventPublisher publisher)
 {

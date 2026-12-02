@@ -13,13 +13,19 @@ public class Payment
 
     private Payment() { }
 
-    public Payment(Guid paymentId, string paymentDesc, decimal paymentAmt, string status)
+    public Payment(Guid paymentId, string paymentDesc, decimal paymentAmt, string status, Guid? orderId = null, Guid? correlationId = null)
     {
         if (paymentId == Guid.Empty)
             throw new DomainValidationException("A payment ID is required.");
 
         Update(paymentDesc, paymentAmt, status);
         PaymentId = paymentId;
+
+        if (orderId.HasValue != correlationId.HasValue)
+            throw new DomainValidationException("Order ID and correlation ID must be supplied together.");
+
+        if (orderId is Guid linkedOrderId && correlationId is Guid linkedCorrelationId)
+            OrderPayment = new OrderPayment(paymentId, linkedOrderId, linkedCorrelationId);
     }
 
     public void Update(string paymentDesc, decimal paymentAmt, string status)

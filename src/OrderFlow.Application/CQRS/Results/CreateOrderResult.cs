@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace OrderFlow.Application.Orders.CreateOrder;
+namespace OrderFlow.Application.CQRS;
 
 public record CreateOrderResult(
     int Id,

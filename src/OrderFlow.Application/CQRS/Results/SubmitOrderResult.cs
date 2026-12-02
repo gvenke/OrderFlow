@@ -1,7 +1,7 @@
 ﻿
 using OrderFlow.Domain.Orders;
 
-namespace OrderFlow.Application.Orders.SubmitOrder;
+namespace OrderFlow.Application.CQRS;
 
 public record SubmitOrderResult(
     int Id,

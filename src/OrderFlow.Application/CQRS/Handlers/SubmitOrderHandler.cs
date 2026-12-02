@@ -1,10 +1,9 @@
 ﻿
 using OrderFlow.Application.Abstractions;
-using OrderFlow.Application.Orders.SubmitOrder;
 using OrderFlow.Contracts.Events;
 
 
-namespace OrderFlow.Application.Orders;
+namespace OrderFlow.Application.CQRS;
 
 public class SubmitOrderHandler(IOrderRepository repository, IIntegrationEventPublisher publisher, IUnitOfWork unitOfWork)
 {

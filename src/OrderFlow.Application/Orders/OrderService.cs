@@ -1,8 +1,5 @@
 ﻿using OrderFlow.Application.Abstractions;
-using OrderFlow.Application.Orders.CancelOrder;
-using OrderFlow.Application.Orders.CreateOrder;
-using OrderFlow.Application.Orders.SubmitOrder;
-using OrderFlow.Application.Orders.UpdateOrder;
+using OrderFlow.Application.CQRS;
 using OrderFlow.Contracts.Requests;
 using OrderFlow.Contracts.Responses;
 using OrderFlow.Domain.Orders;

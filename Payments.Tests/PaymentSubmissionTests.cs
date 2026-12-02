@@ -25,6 +25,7 @@ public class PaymentSubmissionTests
         Assert.AreEqual(expected, await SubmitAsync(request));
         Assert.AreEqual(expected, await SubmitAsync(request));
         Assert.AreEqual(expected, await ReadSavedPaymentAsync());
+        Assert.IsNull(await ReadOrderLinkAsync());
     }
 
     [TestMethod]
@@ -53,12 +54,47 @@ public class PaymentSubmissionTests
         Assert.AreEqual(HttpStatusCode.NotFound, lookup.StatusCode);
     }
 
+    [TestMethod]
+    public async Task SubmissionWithBothIdsPersistsOneOrderLink()
+    {
+        var orderId = Guid.NewGuid();
+        var correlationId = Guid.NewGuid();
+        var request = NewPayment() with { OrderID = orderId, CorrelationId = correlationId };
+        var payment = await SubmitAsync(request);
+
+        Assert.AreEqual(payment, await SubmitAsync(request));
+        Assert.AreEqual<(Guid, Guid)?>((orderId, correlationId), await ReadOrderLinkAsync());
+
+        using var conflict = await PaymentsTestHost.Api.PostAsJsonAsync(
+            Endpoint, request with { CorrelationId = Guid.NewGuid() });
+        Assert.AreEqual(HttpStatusCode.Conflict, conflict.StatusCode);
+        Assert.AreEqual<(Guid, Guid)?>((orderId, correlationId), await ReadOrderLinkAsync());
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task SubmissionWithOnlyOneOrderIdentifierReturnsBadRequest(bool includeOrderId)
+    {
+        var request = includeOrderId
+            ? NewPayment() with { OrderID = Guid.NewGuid() }
+            : NewPayment() with { CorrelationId = Guid.NewGuid() };
+
+        using var response = await PaymentsTestHost.Api.PostAsJsonAsync(Endpoint, request);
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.IsNull(await ReadSavedPaymentAsync());
+        Assert.IsNull(await ReadOrderLinkAsync());
+    }
+
     [TestCleanup]
     public async Task RemovePaymentFixture()
     {
         await using var connection = await PaymentsTestHost.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM dbo.Payments WHERE PaymentId = @paymentId";
+        command.CommandText = """
+            DELETE FROM dbo.OrderPayments WHERE PaymentID = @paymentId;
+            DELETE FROM dbo.Payments WHERE PaymentId = @paymentId;
+            """;
         command.Parameters.Add("@paymentId", SqlDbType.UniqueIdentifier).Value = _paymentId;
         await command.ExecuteNonQueryAsync();
     }
@@ -83,6 +119,16 @@ public class PaymentSubmissionTests
         return payment;
     }
 
+
+    private async Task<(Guid OrderId, Guid CorrelationId)?> ReadOrderLinkAsync()
+    {
+        await using var connection = await PaymentsTestHost.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT OrderID, CorrelationID FROM dbo.OrderPayments WHERE PaymentID = @paymentId";
+        command.Parameters.Add("@paymentId", SqlDbType.UniqueIdentifier).Value = _paymentId;
+        await using var reader = await command.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? (reader.GetGuid(0), reader.GetGuid(1)) : null;
+    }
 
     private async Task<RecordPaymentResponse?> ReadSavedPaymentAsync()
     {

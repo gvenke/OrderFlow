@@ -13,8 +13,6 @@
     <Project Path="src/OrderFlow.Infrastructure/OrderFlow.Infrastructure.csproj" />
     <Project Path="src/OrderFlow.SharedInfrastructure/OrderFlow.SharedInfrastructure.csproj" />
   </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/OrderFlow.Tests/OrderFlow.Tests.csproj" />
-    <Project Path="tests/Payments.Tests/Payments.Tests.csproj" />
-  </Folder>
+  <Project Path="OrderFlow.Tests/OrderFlow.Tests.csproj" />
+  <Project Path="Payments.Tests/Payments.Tests.csproj" />
 </Solution>

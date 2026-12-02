@@ -1,9 +1,8 @@
 
 using OrderFlow.Application.Abstractions;
-using OrderFlow.Application.Orders.UpdateOrder;
 using OrderFlow.Domain.Orders;
 
-namespace OrderFlow.Application.Orders.UpdateOrder;
+namespace OrderFlow.Application.CQRS;
 
 public class UpdateOrderHandler(IOrderRepository repository, IUnitOfWork unitOfWork)
 {

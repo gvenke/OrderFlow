@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.Application.Abstractions;
 using OrderFlow.Application.Orders;
-using OrderFlow.Application.Orders.CreateOrder;
+using OrderFlow.Application.CQRS;
 using OrderFlow.Contracts.Requests;
 using OrderFlow.Contracts.Responses;
 using OrderFlow.Domain.Orders;

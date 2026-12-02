@@ -20,13 +20,16 @@ public class RecordPaymentHandler(IPaymentRepository repository)
     public async Task<RecordPaymentResponse> HandleAsync(RecordPaymentCommand command, CancellationToken cancellationToken)
     {
         var request = command.Request;
-        var payment = await repository.GetOrAddAsync(
-            new Payment(request.PaymentId, request.PaymentDesc, request.PaymentAmt, request.Status),
-            cancellationToken);
+        var submitted = new Payment(
+            request.PaymentId, request.PaymentDesc, request.PaymentAmt, request.Status,
+            request.OrderID, request.CorrelationId);
+        var payment = await repository.GetOrAddAsync(submitted, cancellationToken);
 
         if (payment.PaymentDesc != request.PaymentDesc ||
             payment.PaymentAmt != request.PaymentAmt ||
-            payment.Status != request.Status)
+            payment.Status != request.Status ||
+            payment.OrderPayment?.OrderId != request.OrderID ||
+            payment.OrderPayment?.CorrelationId != request.CorrelationId)
         {
             throw new BusinessRuleException("The payment ID already has a different record.");
         }

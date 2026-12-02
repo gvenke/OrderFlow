@@ -1,10 +1,9 @@
 ﻿
 using OrderFlow.Application.Abstractions;
-using OrderFlow.Application.Orders.CancelOrder;
 using OrderFlow.Contracts.Events;
 using OrderFlow.Domain.Orders;
 
-namespace OrderFlow.Application.Orders;
+namespace OrderFlow.Application.CQRS;
 
 public class CancelOrderHandler(IOrderRepository repository, IIntegrationEventPublisher publisher, IUnitOfWork unitOfWork)
 {

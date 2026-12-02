@@ -1,4 +1,4 @@
-namespace OrderFlow.Application.Orders.UpdateOrder;
+namespace OrderFlow.Application.CQRS;
 
 public record UpdateOrderCommand(
     int Id,

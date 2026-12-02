@@ -4,8 +4,6 @@ using OrderFlow.Infrastructure;
 using OrderFlow.SharedInfrastructure.ExceptionHandling;
 using OrderFlow.Api.OrderUpdates;
 using OrderFlow.Application.Orders;
-using OrderFlow.Application.Orders.CreateOrder;
-using OrderFlow.Application.Orders.UpdateOrder;
 using OrderFlow.Health;
 using OrderFlow.Persistence;
 

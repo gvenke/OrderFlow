@@ -9,7 +9,7 @@ public class PaymentRepository(PaymentsDbContext db) : IPaymentRepository
 {
     public async Task<Payment> GetOrAddAsync(Payment payment, CancellationToken cancellationToken)
     {
-        var existing = await FindByIdAsync(payment.PaymentId, cancellationToken);
+        var existing = await FindWithOrderLinkAsync(payment.PaymentId, cancellationToken);
         if (existing is not null)
             return existing;
 
@@ -22,13 +22,21 @@ public class PaymentRepository(PaymentsDbContext db) : IPaymentRepository
         catch (DbUpdateException exception)
             when (exception.InnerException is SqlException { Number: 2601 or 2627 })
         {
+            if (payment.OrderPayment is { } link)
+                db.Entry(link).State = EntityState.Detached;
             db.Entry(payment).State = EntityState.Detached;
-            var inserted = await FindByIdAsync(payment.PaymentId, cancellationToken);
+            var inserted = await FindWithOrderLinkAsync(payment.PaymentId, cancellationToken);
             if (inserted is null)
                 throw;
 
             return inserted;
         }
+    }
+
+    private Task<Payment?> FindWithOrderLinkAsync(Guid paymentId, CancellationToken cancellationToken)
+    {
+        return db.Payments.AsNoTracking().Include(payment => payment.OrderPayment)
+            .SingleOrDefaultAsync(payment => payment.PaymentId == paymentId, cancellationToken);
     }
 
     public async Task<IReadOnlyList<Payment>> FindByOrderIdAsync(Guid orderId, CancellationToken cancellationToken)

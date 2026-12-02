@@ -4,9 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OrderFlow.Application.Abstractions;
+using OrderFlow.Application.CQRS;
 using OrderFlow.Application.Orders;
-using OrderFlow.Application.Orders.CreateOrder;
-using OrderFlow.Application.Orders.UpdateOrder;
 using OrderFlow.Infrastructure.Consumers;
 using OrderFlow.Persistence.Messaging;
 using OrderFlow.Persistence.Repositories;
@@ -22,6 +21,7 @@ public static class DependencyInjection
         services.AddScoped<CancelOrderHandler>();
         services.AddScoped<UpdateOrderHandler>();
         services.AddScoped<SubmitOrderHandler>();
+        //services.AddScoped<RecordOrderPaymentHandler>();
         services.AddScoped<OrderService>();
         services.AddScoped<OrderEventService>();
         return services;

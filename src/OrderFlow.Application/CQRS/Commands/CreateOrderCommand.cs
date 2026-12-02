@@ -1,5 +1,5 @@
 ﻿
-namespace OrderFlow.Application.Orders.CreateOrder;
+namespace OrderFlow.Application.CQRS;
 
 public record CreateOrderCommand(
     Guid ProductId,
