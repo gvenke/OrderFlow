@@ -8,7 +8,7 @@ using OrderFlow.Inventory.Domain;
 
 namespace OrderFlow.Inventory.Infrastructure;
 
-public sealed class InventoryDbContext(
+public class InventoryDbContext(
     DbContextOptions<InventoryDbContext> options, IConfiguration? configuration = null) : DbContext(options), IMessagingSchemaContext
 {
     public string? MessagingSchema { get; } = TestMessaging.GetSchema(configuration);

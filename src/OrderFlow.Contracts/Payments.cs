@@ -1,9 +1,9 @@
 namespace OrderFlow.Contracts.Payments;
 
-public sealed record RecordPaymentRequest(
+public record RecordPaymentRequest(
     Guid PaymentId, string PaymentDesc, decimal PaymentAmt, string Status);
 
-public sealed record UpdatePaymentRequest(string PaymentDesc, decimal PaymentAmt, string Status);
+public record UpdatePaymentRequest(string PaymentDesc, decimal PaymentAmt, string Status);
 
-public sealed record RecordPaymentResponse(
+public record RecordPaymentResponse(
     Guid PaymentId, string PaymentDesc, decimal PaymentAmt, string Status);

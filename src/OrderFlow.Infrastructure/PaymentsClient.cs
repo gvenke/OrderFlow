@@ -4,10 +4,9 @@ using OrderFlow.Contracts.Payments;
 
 namespace OrderFlow.Infrastructure;
 
-public sealed class PaymentsClient(HttpClient client) : IPaymentsClient
+public class PaymentsClient(HttpClient client) : IPaymentsClient
 {
-    public async Task<RecordPaymentResponse> RecordAsync(
-        RecordPaymentRequest request, CancellationToken cancellationToken)
+    public async Task<RecordPaymentResponse> RecordAsync(RecordPaymentRequest request, CancellationToken cancellationToken)
     {
         using var response = await client.PostAsJsonAsync(
             "api/v1/payments", request, cancellationToken);

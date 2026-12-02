@@ -6,39 +6,32 @@ using OrderFlow.Domain.Orders;
 
 namespace OrderFlow.Infrastructure.Consumers;
 
-public class OrderStatusConsumer :
+public class OrderStatusConsumer(OrderEventService service) :
     IConsumer<OrderProcessingStarted>,
     IConsumer<OrderReadyForPayment>,
     IConsumer<OrderCompleted>,
     IConsumer<OrderFailed>,
     IConsumer<OrderCancelled>
 {
-    private readonly OrderEventService _service;
-
-    public OrderStatusConsumer(OrderEventService service)
+    public Task Consume(ConsumeContext<OrderProcessingStarted> context)
     {
-        _service = service;
-    }
-
-    public Task Consume(
-        ConsumeContext<OrderProcessingStarted> context)
-    {
-        return _service.ApplyAsync(
+        return service.ApplyAsync(
             context.Message.CorrelationId,
             order => order.StartProcessing(),
             context.CancellationToken);
     }
 
-    public Task Consume(ConsumeContext<OrderReadyForPayment> context) =>
-        _service.ApplyAsync(
+    public Task Consume(ConsumeContext<OrderReadyForPayment> context)
+    {
+        return service.ApplyAsync(
             context.Message.CorrelationId,
             order => order.MarkAwaitingPayment(),
             context.CancellationToken);
+    }
 
-    public Task Consume(
-        ConsumeContext<OrderCompleted> context)
+    public Task Consume(ConsumeContext<OrderCompleted> context)
     {
-        return _service.ApplyAsync(
+        return service.ApplyAsync(
             context.Message.CorrelationId,
             order => order.Complete(),
             context.CancellationToken);
@@ -46,7 +39,7 @@ public class OrderStatusConsumer :
 
     public Task Consume(ConsumeContext<OrderFailed> context)
     {
-        return _service.ApplyAsync(
+        return service.ApplyAsync(
             context.Message.CorrelationId,
             order =>
             {
@@ -60,10 +53,9 @@ public class OrderStatusConsumer :
             context.CancellationToken);
     }
 
-    public Task Consume(
-        ConsumeContext<OrderCancelled> context)
+    public Task Consume(ConsumeContext<OrderCancelled> context)
     {
-        return _service.ApplyAsync(
+        return service.ApplyAsync(
             context.Message.CorrelationId,
             order => order.MarkCancelled(),
             context.CancellationToken);

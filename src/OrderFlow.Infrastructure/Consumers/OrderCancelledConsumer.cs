@@ -6,23 +6,11 @@ using OrderFlow.Domain.Orders;
 
 namespace OrderFlow.Infrastructure.Consumers;
 
-public class OrderCancelledConsumer : IConsumer<OrderCancelled>
+public class OrderCancelledConsumer(IOrderRepository repository, IUnitOfWork unitOfWork) : IConsumer<OrderCancelled>
 {
-    private readonly IOrderRepository _repository;
-    private readonly IUnitOfWork _unitOfWork;
-
-    public OrderCancelledConsumer(
-        IOrderRepository repository,
-        IUnitOfWork unitOfWork)
+    public async Task Consume(ConsumeContext<OrderCancelled> context)
     {
-        _repository = repository;
-        _unitOfWork = unitOfWork;
-    }
-
-    public async Task Consume(
-        ConsumeContext<OrderCancelled> context)
-    {
-        var order = await _repository.GetByCorrelationIdAsync(
+        var order = await repository.GetByCorrelationIdAsync(
             context.Message.CorrelationId,
             context.CancellationToken);
 
@@ -37,7 +25,7 @@ public class OrderCancelledConsumer : IConsumer<OrderCancelled>
         // Domain method enforces valid state transitions.
         order.Cancel();
 
-        await _unitOfWork.SaveChangesAsync(
+        await unitOfWork.SaveChangesAsync(
             context.CancellationToken);
     }
 }

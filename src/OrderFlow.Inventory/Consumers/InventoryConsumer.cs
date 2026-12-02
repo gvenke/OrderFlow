@@ -6,7 +6,7 @@ using OrderFlow.Inventory.Infrastructure;
 
 namespace OrderFlow.Inventory.Consumers;
 
-public sealed class InventoryConsumer(InventoryDbContext db) :
+public class InventoryConsumer(InventoryDbContext db) :
     IConsumer<ReserveInventory>,
     IConsumer<ReleaseInventory>
 {
@@ -75,8 +75,7 @@ public sealed class InventoryConsumer(InventoryDbContext db) :
         await context.Publish(new InventoryReleased(correlationId), cancellationToken);
     }
 
-    private async Task<string?> TryReserveAsync(
-        ReserveInventory command, CancellationToken cancellationToken)
+    private async Task<string?> TryReserveAsync(ReserveInventory command, CancellationToken cancellationToken)
     {
         if (command.ProductId == Guid.Empty || command.Quantity <= 0)
             return "The reservation requires a product and a positive quantity.";

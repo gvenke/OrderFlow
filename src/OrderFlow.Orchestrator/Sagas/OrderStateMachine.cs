@@ -158,10 +158,9 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
         SetCompletedWhenFinalized();
     }
 
-    private EventActivityBinder<OrderState, T> BeginReservation<T>(
-        Event<T> reservationRequested, Func<T, (Guid ProductId, int Quantity)> getItems)
-        where T : class =>
-        When(reservationRequested)
+    private EventActivityBinder<OrderState, T> BeginReservation<T>(Event<T> reservationRequested, Func<T, (Guid ProductId, int Quantity)> getItems) where T : class
+    {
+        return When(reservationRequested)
             .Then(context =>
             {
                 var (productId, quantity) = getItems(context.Message);
@@ -173,19 +172,20 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
             .Publish(context => new OrderProcessingStarted(context.Saga.CorrelationId))
             .Send(InventoryQueue, context => Reserve(context.Saga))
             .TransitionTo(AwaitingInventory);
+    }
 
-    private EventActivityBinder<OrderState, OrderCancellationRequested> BeginRelease() =>
-        When(OrderCancellationRequested)
+    private EventActivityBinder<OrderState, OrderCancellationRequested> BeginRelease()
+    {
+        return When(OrderCancellationRequested)
             .Then(context => context.Saga.StartInventoryOperation())
             .Send(InventoryQueue, context => new ReleaseInventory(
                 context.Saga.CorrelationId))
             .TransitionTo(ReleasingInventory);
+    }
 
-    private EventActivityBinder<OrderState, InventoryDeadlineExpired> RetryInventory(
-        State recoveryState,
-        Func<EventActivityBinder<OrderState, InventoryDeadlineExpired>,
-            EventActivityBinder<OrderState, InventoryDeadlineExpired>> sendRetry) =>
-        When(InventoryDeadlineExpired, context =>
+    private EventActivityBinder<OrderState, InventoryDeadlineExpired> RetryInventory(State recoveryState, Func<EventActivityBinder<OrderState, InventoryDeadlineExpired>, EventActivityBinder<OrderState, InventoryDeadlineExpired>> sendRetry)
+    {
+        return When(InventoryDeadlineExpired, context =>
                 context.Saga.InventoryDeadlineUtc == context.Message.DeadlineUtc &&
                 context.Saga.InventoryAttempts == context.Message.Attempt)
             .IfElse(context => context.Saga.InventoryAttempts < MaxInventoryAttempts,
@@ -197,6 +197,7 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
                         context.Saga.InventoryRecoveryReason ??= "No inventory reply before the final deadline.";
                     })
                     .TransitionTo(recoveryState));
+    }
 
     private static ReserveInventory Reserve(OrderState state) =>
         new(state.CorrelationId, state.ProductId, state.Quantity);

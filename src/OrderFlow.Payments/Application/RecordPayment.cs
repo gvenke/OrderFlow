@@ -13,12 +13,11 @@ public interface IPaymentRepository
     Task<Payment> GetOrAddAsync(Payment payment, CancellationToken cancellationToken);
 }
 
-public sealed record RecordPaymentCommand(RecordPaymentRequest Request);
+public record RecordPaymentCommand(RecordPaymentRequest Request);
 
-public sealed class RecordPaymentHandler(IPaymentRepository repository)
+public class RecordPaymentHandler(IPaymentRepository repository)
 {
-    public async Task<RecordPaymentResponse> HandleAsync(
-        RecordPaymentCommand command, CancellationToken cancellationToken)
+    public async Task<RecordPaymentResponse> HandleAsync(RecordPaymentCommand command, CancellationToken cancellationToken)
     {
         var request = command.Request;
         var payment = await repository.GetOrAddAsync(

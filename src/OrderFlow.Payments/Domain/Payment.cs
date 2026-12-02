@@ -2,7 +2,7 @@ using OrderFlow.SharedInfrastructure.ExceptionHandling;
 
 namespace OrderFlow.Payments.Domain;
 
-public sealed class Payment
+public class Payment
 {
     public Guid PaymentId { get; private set; }
     public string PaymentDesc { get; private set; } = null!;

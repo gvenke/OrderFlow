@@ -8,16 +8,9 @@ using OrderFlow.Orchestrator.Sagas;
 
 namespace OrderFlow.Orchestrator.Persistence;
 
-public class OrderSagaDbContext : SagaDbContext, IMessagingSchemaContext
+public class OrderSagaDbContext(DbContextOptions<OrderSagaDbContext> options, IConfiguration? configuration = null) : SagaDbContext(options), IMessagingSchemaContext
 {
-    public OrderSagaDbContext(
-        DbContextOptions<OrderSagaDbContext> options, IConfiguration? configuration = null)
-        : base(options)
-    {
-        MessagingSchema = TestMessaging.GetSchema(configuration);
-    }
-
-    public string? MessagingSchema { get; }
+    public string? MessagingSchema { get; } = TestMessaging.GetSchema(configuration);
 
     protected override IEnumerable<ISagaClassMap>
         Configurations
@@ -31,8 +24,7 @@ public class OrderSagaDbContext : SagaDbContext, IMessagingSchemaContext
         optionsBuilder.ReplaceService<IModelCacheKeyFactory, MessagingSchemaModelCacheKeyFactory>();
     }
 
-    protected override void OnModelCreating(
-        ModelBuilder modelBuilder)
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 

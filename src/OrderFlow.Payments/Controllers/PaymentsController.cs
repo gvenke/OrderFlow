@@ -6,15 +6,14 @@ namespace OrderFlow.Payments.Controllers;
 
 [ApiController]
 [Route("api/v1/payments")]
-public sealed class PaymentsController(
+public class PaymentsController(
     RecordPaymentHandler handler,
     GetPaymentByOrderIdHandler getPayment,
     GetPaymentByIdHandler getPaymentById,
     UpdatePaymentHandler updatePayment) : ControllerBase
 {
     [HttpGet("{paymentId:guid}")]
-    public async Task<ActionResult<RecordPaymentResponse>> GetByPaymentId(
-        Guid paymentId, CancellationToken cancellationToken)
+    public async Task<ActionResult<RecordPaymentResponse>> GetByPaymentId(Guid paymentId, CancellationToken cancellationToken)
     {
         var payment = await getPaymentById.HandleAsync(
             new GetPaymentByIdQuery(paymentId), cancellationToken);
@@ -22,8 +21,7 @@ public sealed class PaymentsController(
     }
 
     [HttpGet("orders/{orderId:guid}")]
-    public async Task<ActionResult<RecordPaymentResponse>> GetByOrderId(
-        Guid orderId, CancellationToken cancellationToken)
+    public async Task<ActionResult<RecordPaymentResponse>> GetByOrderId(Guid orderId, CancellationToken cancellationToken)
     {
         var payment = await getPayment.HandleAsync(
             new GetPaymentByOrderIdQuery(orderId), cancellationToken);
@@ -31,8 +29,7 @@ public sealed class PaymentsController(
     }
 
     [HttpPut("{paymentId:guid}")]
-    public async Task<IActionResult> Update(
-        Guid paymentId, [FromBody] UpdatePaymentRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Update(Guid paymentId, [FromBody] UpdatePaymentRequest request, CancellationToken cancellationToken)
     {
         var payment = await updatePayment.HandleAsync(
             new UpdatePaymentCommand(paymentId, request), cancellationToken);
@@ -40,8 +37,7 @@ public sealed class PaymentsController(
     }
 
     [HttpPost]
-    public async Task<ActionResult<RecordPaymentResponse>> Create(
-        [FromBody] RecordPaymentRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<RecordPaymentResponse>> Create([FromBody] RecordPaymentRequest request, CancellationToken cancellationToken)
     {
 
         var payment = await handler.HandleAsync(new RecordPaymentCommand(request), cancellationToken);

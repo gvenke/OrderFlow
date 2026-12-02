@@ -5,7 +5,7 @@ using OrderFlow.Application.Abstractions;
 
 namespace OrderFlow.Infrastructure.OrderUpdates;
 
-public sealed class OrdersHub : Hub
+public class OrdersHub : Hub
 {
     public async Task Subscribe(int orderId)
     {
@@ -21,18 +21,22 @@ public sealed class OrdersHub : Hub
             Context.ConnectionId, GroupName(orderId), Context.ConnectionAborted);
     }
 
-    public Task Unsubscribe(int orderId) =>
-        Groups.RemoveFromGroupAsync(
+    public Task Unsubscribe(int orderId)
+    {
+        return Groups.RemoveFromGroupAsync(
             Context.ConnectionId, GroupName(orderId), Context.ConnectionAborted);
+    }
 
     internal static string GroupName(int orderId) =>
         FormattableString.Invariant($"order:{orderId}");
 }
 
-public sealed class SignalROrderNotifications(IHubContext<OrdersHub> hub)
+public class SignalROrderNotifications(IHubContext<OrdersHub> hub)
     : IOrderNotifications
 {
-    public Task NotifyAsync(int orderId, string status, CancellationToken cancellationToken) =>
-        hub.Clients.Group(OrdersHub.GroupName(orderId))
+    public Task NotifyAsync(int orderId, string status, CancellationToken cancellationToken)
+    {
+        return hub.Clients.Group(OrdersHub.GroupName(orderId))
             .SendAsync("OrderChanged", new { orderId, status }, cancellationToken);
+    }
 }

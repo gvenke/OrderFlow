@@ -6,27 +6,11 @@ using OrderFlow.Domain.Orders;
 
 namespace OrderFlow.Application.Orders;
 
-public class CancelOrderHandler
+public class CancelOrderHandler(IOrderRepository repository, IIntegrationEventPublisher publisher, IUnitOfWork unitOfWork)
 {
-    private readonly IOrderRepository _repository;
-    private readonly IIntegrationEventPublisher _publisher;
-    private readonly IUnitOfWork _unitOfWork;
-
-    public CancelOrderHandler(
-        IOrderRepository repository,
-        IIntegrationEventPublisher publisher,
-        IUnitOfWork unitOfWork)
+    public async Task<bool> Handle(CancelOrderCommand command, CancellationToken cancellationToken)
     {
-        _repository = repository;
-        _publisher = publisher;
-        _unitOfWork = unitOfWork;
-    }
-
-    public async Task<bool> Handle(
-        CancelOrderCommand command,
-        CancellationToken cancellationToken)
-    {
-        var order = await _repository.GetByIdForUpdateAsync(
+        var order = await repository.GetByIdForUpdateAsync(
                command.Id, cancellationToken);
 
         if (order is null)
@@ -40,14 +24,14 @@ public class CancelOrderHandler
 
         if (order.Status == OrderStatus.Cancelling)
         {
-            await _publisher.PublishAsync(
+            await publisher.PublishAsync(
                 new OrderCancellationRequested(order.CorrelationId),
                 cancellationToken);
         }
 
-        await _publisher.PublishAsync(
+        await publisher.PublishAsync(
             new OrderStatusChanged(order.CorrelationId, order.Id, order.Status.ToString()), cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
         return true;
     }
 }

@@ -7,9 +7,7 @@ namespace OrderFlow.Orchestrator.Sagas;
 
 public class OrderStateMap : SagaClassMap<OrderState>
 {
-    protected override void Configure(
-        EntityTypeBuilder<OrderState> entity,
-        ModelBuilder model)
+    protected override void Configure(EntityTypeBuilder<OrderState> entity, ModelBuilder model)
     {
         entity.ToTable("OrderSagaStates");
 

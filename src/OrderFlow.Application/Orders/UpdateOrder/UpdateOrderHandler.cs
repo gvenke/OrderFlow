@@ -5,24 +5,11 @@ using OrderFlow.Domain.Orders;
 
 namespace OrderFlow.Application.Orders.UpdateOrder;
 
-public class UpdateOrderHandler
+public class UpdateOrderHandler(IOrderRepository repository, IUnitOfWork unitOfWork)
 {
-    private readonly IOrderRepository _repository;
-    private readonly IUnitOfWork _unitOfWork;
-
-    public UpdateOrderHandler(
-        IOrderRepository repository,
-        IUnitOfWork unitOfWork)
+    public async Task<bool> Handle(UpdateOrderCommand command, CancellationToken cancellationToken)
     {
-        _repository = repository;
-        _unitOfWork = unitOfWork;
-    }
-
-    public async Task<bool> Handle(
-        UpdateOrderCommand command,
-        CancellationToken cancellationToken)
-    {
-        var order = await _repository.GetByIdForUpdateAsync(
+        var order = await repository.GetByIdForUpdateAsync(
             command.Id, cancellationToken);
 
         if (order is null)
@@ -30,7 +17,7 @@ public class UpdateOrderHandler
 
         order.UpdateQuantity(command.Quantity);
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return true;
     }

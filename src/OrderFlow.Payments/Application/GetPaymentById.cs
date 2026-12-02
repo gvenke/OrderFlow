@@ -3,12 +3,11 @@ using OrderFlow.SharedInfrastructure.ExceptionHandling;
 
 namespace OrderFlow.Payments.Application;
 
-public sealed record GetPaymentByIdQuery(Guid PaymentId);
+public record GetPaymentByIdQuery(Guid PaymentId);
 
-public sealed class GetPaymentByIdHandler(IPaymentRepository repository)
+public class GetPaymentByIdHandler(IPaymentRepository repository)
 {
-    public async Task<RecordPaymentResponse> HandleAsync(
-        GetPaymentByIdQuery query, CancellationToken cancellationToken)
+    public async Task<RecordPaymentResponse> HandleAsync(GetPaymentByIdQuery query, CancellationToken cancellationToken)
     {
         if (query.PaymentId == Guid.Empty)
             throw new DomainValidationException("A payment ID is required.");

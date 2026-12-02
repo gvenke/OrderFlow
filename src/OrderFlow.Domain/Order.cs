@@ -25,9 +25,7 @@ public class Order
     // Required by EF Core
     private Order() { }
 
-    public static Order Create(
-        Guid productId,
-        int quantity)
+    public static Order Create(Guid productId, int quantity)
     {
         if (productId == Guid.Empty)
             throw new DomainValidationException(
@@ -46,8 +44,7 @@ public class Order
         };
     }
 
-    public void UpdateQuantity(
-        int quantity)
+    public void UpdateQuantity(int quantity)
 
 
     {

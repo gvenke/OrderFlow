@@ -16,10 +16,7 @@ public class OrderStateDefinition
         });
     }
 
-    protected override void ConfigureSaga(
-        IReceiveEndpointConfigurator endpointConfigurator,
-        ISagaConfigurator<OrderState> sagaConfigurator,
-        IRegistrationContext context)
+    protected override void ConfigureSaga(IReceiveEndpointConfigurator endpointConfigurator, ISagaConfigurator<OrderState> sagaConfigurator, IRegistrationContext context)
     {
         endpointConfigurator.UseMessageRetry(r =>
             r.Intervals(

@@ -12,7 +12,7 @@ namespace OrderFlow.Tests;
 
 [TestClass]
 [TestCategory("Integration")]
-public sealed class OrderWorkflowTests : IntegrationTestBase
+public class OrderWorkflowTests : IntegrationTestBase
 {
     // Keep fixtures across test instances so assembly cleanup can settle orders before stopping the services.
     private static readonly Dictionary<int, Guid> CreatedOrders = new();
@@ -130,8 +130,11 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
         var productId = await SeedStockAsync(3);
         var order = await CreateOrderAsync(productId, 2);
         var id = await GetCorrelationIdAsync(order.Id);
-        Task<string?> ReadSagaState() => ReadAsync<string>(
-            "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id);
+        Task<string?> ReadSagaState()
+        {
+            return ReadAsync<string>(
+                "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id);
+        }
 
         await WaitForAsync("AwaitingPayment", ReadSagaState);
         await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(order.Id)).Status);
@@ -229,9 +232,11 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
         Assert.AreEqual(HttpStatusCode.NoContent, response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
-    private static async Task<GetOrderResponse> GetOrderAsync(int id) =>
-        await Api.GetFromJsonAsync<GetOrderResponse>(id.ToString())
+    private static async Task<GetOrderResponse> GetOrderAsync(int id)
+    {
+        return await Api.GetFromJsonAsync<GetOrderResponse>(id.ToString())
             ?? throw new AssertFailedException($"Order {id} returned no response body.");
+    }
 
     private static async Task<Guid> SeedStockAsync(int quantity)
     {
@@ -253,9 +258,11 @@ public sealed class OrderWorkflowTests : IntegrationTestBase
             "SELECT RejectionReason FROM InventoryReservations WHERE CorrelationId = @id", correlationId));
     }
 
-    private static Task<string?> ReservationStatusAsync(Guid correlationId) =>
-        ReadAsync<string>("Inventory",
+    private static Task<string?> ReservationStatusAsync(Guid correlationId)
+    {
+        return ReadAsync<string>("Inventory",
             "SELECT Status FROM InventoryReservations WHERE CorrelationId = @id", correlationId);
+    }
 
     private static Task<int> AvailableStockAsync(Guid productId) =>
         ReadAsync<int>("Inventory", "SELECT AvailableQuantity FROM StockItems WHERE ProductId = @id", productId);

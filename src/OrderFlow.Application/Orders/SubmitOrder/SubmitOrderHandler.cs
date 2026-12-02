@@ -6,27 +6,11 @@ using OrderFlow.Contracts.Events;
 
 namespace OrderFlow.Application.Orders;
 
-public class SubmitOrderHandler
+public class SubmitOrderHandler(IOrderRepository repository, IIntegrationEventPublisher publisher, IUnitOfWork unitOfWork)
 {
-    private readonly IOrderRepository _repository;
-    private readonly IIntegrationEventPublisher _publisher;
-    private readonly IUnitOfWork _unitOfWork;
-
-    public SubmitOrderHandler(
-        IOrderRepository repository,
-        IIntegrationEventPublisher publisher,
-        IUnitOfWork unitOfWork)
+    public async Task<SubmitOrderResult?> Handle(SubmitOrderCommand command, CancellationToken cancellationToken)
     {
-        _repository = repository;
-        _publisher = publisher;
-        _unitOfWork = unitOfWork;
-    }
-
-    public async Task<SubmitOrderResult?> Handle(
-        SubmitOrderCommand command,
-        CancellationToken cancellationToken)
-    {
-        var order = await _repository.GetByIdForUpdateAsync(
+        var order = await repository.GetByIdForUpdateAsync(
             command.Id,
             cancellationToken);
 
@@ -36,11 +20,11 @@ public class SubmitOrderHandler
         // A retried submit returns the saved status without staging another event.
         if (order.Submit())
         {
-            await _publisher.PublishAsync(
+            await publisher.PublishAsync(
                 new OrderCheckoutSubmitted(order.CorrelationId), cancellationToken);
-            await _publisher.PublishAsync(
+            await publisher.PublishAsync(
                 new OrderStatusChanged(order.CorrelationId, order.Id, order.Status.ToString()), cancellationToken);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
         return new SubmitOrderResult(

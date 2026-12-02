@@ -3,7 +3,7 @@ using OrderFlow.Payments.Domain;
 
 namespace OrderFlow.Payments.Infrastructure;
 
-public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options)
+public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options)
     : DbContext(options)
 {
     public DbSet<Payment> Payments => Set<Payment>();

@@ -1,7 +1,6 @@
 ﻿
 namespace OrderFlow.SharedInfrastructure.ExceptionHandling;
 
-public class DomainValidationException : Exception
+public class DomainValidationException(string message) : Exception(message)
 {
-    public DomainValidationException(string message) : base(message) { }
 }

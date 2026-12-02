@@ -9,8 +9,7 @@ namespace OrderFlow.Health;
 
 public static class HealthEndpointExtensions
 {
-    public static void MapOrderFlowHealthChecks(
-        this WebApplication app)
+    public static void MapOrderFlowHealthChecks(this WebApplication app)
     {
         // Liveness: is the HTTP host responding?
         app.MapHealthChecks(
@@ -63,9 +62,7 @@ public static class HealthEndpointExtensions
             });
     }
 
-    private static async Task WriteHealthResponse(
-        HttpContext context,
-        HealthReport report)
+    private static async Task WriteHealthResponse(HttpContext context, HealthReport report)
     {
         context.Response.ContentType =
             "application/json";

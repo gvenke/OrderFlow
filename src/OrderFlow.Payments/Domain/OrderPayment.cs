@@ -1,18 +1,11 @@
 namespace OrderFlow.Payments.Domain;
 
-public sealed class OrderPayment
+public class OrderPayment(Guid paymentId, Guid orderId, Guid correlationId)
 {
-    public Guid PaymentId { get; private set; }
-    public Guid OrderId { get; private set; }
-    public Guid CorrelationId { get; private set; }
+    public Guid PaymentId { get; private set; } = paymentId;
+    public Guid OrderId { get; private set; } = orderId;
+    public Guid CorrelationId { get; private set; } = correlationId;
     public Payment Payment { get; private set; } = null!;
 
-    private OrderPayment() { }
-
-    public OrderPayment(Guid paymentId, Guid orderId, Guid correlationId)
-    {
-        PaymentId = paymentId;
-        OrderId = orderId;
-        CorrelationId = correlationId;
-    }
+    private OrderPayment() : this(default, default, default) { }
 }

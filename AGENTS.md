@@ -26,6 +26,12 @@ Other projects, such as application/domain layers, may exist; enumerate the actu
 6. Do not expose secrets or copy secret values into source, documentation, logs, prompts, or commits. Prefer .NET User Secrets for local credentials; check which startup projects require their own `UserSecretsId` / configuration.
 7. Never assert tests/builds pass without running them. Report commands and actual results. When local tooling is blocked, say exactly what is blocked.
 
+## C# conventions
+
+- Declare classes and record classes without the `sealed` modifier.
+- Use brace-delimited bodies for methods and local functions whose bodies span multiple lines. Expression bodies are allowed for a single line of code.
+- Put each method or local function declaration, including its parameter list and generic constraints, on a single line.
+
 ## Architectural intent to preserve (verify implementation)
 
 - Domain layer should remain independent of framework/infrastructure details; application layer holds use cases and ports/interfaces; infrastructure implements EF Core / message-broker integrations; API hosts compose them.

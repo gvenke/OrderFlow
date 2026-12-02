@@ -10,7 +10,7 @@ namespace Payments.Tests;
 
 [TestClass]
 [TestCategory("Integration")]
-public sealed class PaymentSubmissionTests
+public class PaymentSubmissionTests
 {
     private static readonly Uri Endpoint = new("api/v1/payments", UriKind.Relative);
     private readonly Guid _paymentId = Guid.NewGuid();

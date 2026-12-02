@@ -13,33 +13,11 @@ using System.Text;
 
 namespace OrderFlow.Application.Orders;
 
-public class OrderService
+public class OrderService(IOrderRepository repository, CreateOrderHandler createOrderHandler, CancelOrderHandler cancelOrderHandler, UpdateOrderHandler updateOrderHandler, SubmitOrderHandler submitOrderHandler)
 {
-    private readonly IOrderRepository _repository;
-    private readonly CreateOrderHandler _createOrderHandler;
-    private readonly CancelOrderHandler _cancelOrderHandler;
-    private readonly UpdateOrderHandler _updateOrderHandler;
-    private readonly SubmitOrderHandler _submitOrderHandler;
-
-    public OrderService(
-        IOrderRepository repository,
-        CreateOrderHandler createOrderHandler,
-        CancelOrderHandler cancelOrderHandler,
-        UpdateOrderHandler updateOrderHandler,
-        SubmitOrderHandler submitOrderHandler)
+    public async Task<GetOrderResponse?> GetByIdAsync(int id, CancellationToken cancellationToken)
     {
-        _repository = repository;
-        _createOrderHandler = createOrderHandler;
-        _cancelOrderHandler = cancelOrderHandler;
-        _updateOrderHandler = updateOrderHandler;
-        _submitOrderHandler = submitOrderHandler;
-    }
-
-    public async Task<GetOrderResponse?> GetByIdAsync(
-        int id,
-        CancellationToken cancellationToken)
-    {
-        var order = await _repository.GetByIdAsync(
+        var order = await repository.GetByIdAsync(
              id, cancellationToken);
 
         return order is null
@@ -47,10 +25,9 @@ public class OrderService
             : MapToResponse(order);
     }
 
-    public async Task<IReadOnlyList<GetOrderResponse>> GetAllAsync(
-        CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<GetOrderResponse>> GetAllAsync(CancellationToken cancellationToken)
     {
-        var orders = await _repository.GetAllAsync(
+        var orders = await repository.GetAllAsync(
             cancellationToken);
 
         return orders
@@ -58,11 +35,9 @@ public class OrderService
             .ToList();
     }
 
-    public async Task<CreateOrderResponse> CreateAsync(
-        CreateOrderRequest request,
-        CancellationToken cancellationToken)
+    public async Task<CreateOrderResponse> CreateAsync(CreateOrderRequest request, CancellationToken cancellationToken)
     {
-        var result = await _createOrderHandler.Handle(
+        var result = await createOrderHandler.Handle(
             new CreateOrderCommand(
                 request.ProductId,
                 request.Quantity),
@@ -74,30 +49,23 @@ public class OrderService
             result.Status.ToString());
     }
 
-    public Task<bool> CancelAsync(
-        int id,
-        CancellationToken cancellationToken)
+    public Task<bool> CancelAsync(int id, CancellationToken cancellationToken)
     {
-        return _cancelOrderHandler.Handle(
+        return cancelOrderHandler.Handle(
             new CancelOrderCommand(id),
             cancellationToken);
     }
 
-    public Task<bool> UpdateAsync(
-        int id,
-        int quantity,
-        CancellationToken cancellationToken)
+    public Task<bool> UpdateAsync(int id, int quantity, CancellationToken cancellationToken)
     {
-        return _updateOrderHandler.Handle(
+        return updateOrderHandler.Handle(
             new UpdateOrderCommand(id, quantity),
             cancellationToken);
     }
 
-    public async Task<SubmitOrderResponse?> SubmitAsync(
-        int id,
-        CancellationToken cancellationToken)
+    public async Task<SubmitOrderResponse?> SubmitAsync(int id, CancellationToken cancellationToken)
     {
-        var result = await _submitOrderHandler.Handle(
+        var result = await submitOrderHandler.Handle(
             new SubmitOrderCommand(id),
             cancellationToken);
 

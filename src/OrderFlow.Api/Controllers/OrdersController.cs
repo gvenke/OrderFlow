@@ -12,23 +12,10 @@ namespace OrderFlow.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/orders")]
-public class OrdersController : ControllerBase
+public class OrdersController(CreateOrderHandler createOrder, OrderService service) : ControllerBase
 {
-    private readonly CreateOrderHandler _createOrder;
-    private readonly OrderService _service;
-
-    public OrdersController(
-        CreateOrderHandler createOrder,
-        OrderService service)
-    {
-        _createOrder = createOrder;
-        _service = service;
-    }
-
     [HttpPost]
-    public async Task<ActionResult<CreateOrderResponse>> Create(
-        [FromBody] CreateOrderRequest request,
-        CancellationToken cancellationToken)
+    public async Task<ActionResult<CreateOrderResponse>> Create([FromBody] CreateOrderRequest request, CancellationToken cancellationToken)
     {
         if (request.ProductId == Guid.Empty ||
             request.Quantity <= 0)
@@ -41,7 +28,7 @@ public class OrdersController : ControllerBase
             request.ProductId,
             request.Quantity);
 
-        var order = await _createOrder.Handle(
+        var order = await createOrder.Handle(
             command,
             cancellationToken);
 
@@ -52,11 +39,9 @@ public class OrdersController : ControllerBase
     }
 
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<GetOrderResponse>> GetById(
-        int id,
-        CancellationToken cancellationToken)
+    public async Task<ActionResult<GetOrderResponse>> GetById(int id, CancellationToken cancellationToken)
     {
-        var order = await _service.GetByIdAsync(
+        var order = await service.GetByIdAsync(
             id, cancellationToken);
 
         return order is null
@@ -65,21 +50,18 @@ public class OrdersController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<GetOrderResponse>>> GetAll(
-        CancellationToken cancellationToken)
+    public async Task<ActionResult<IReadOnlyList<GetOrderResponse>>> GetAll(CancellationToken cancellationToken)
     {
-        var orders = await _service.GetAllAsync(
+        var orders = await service.GetAllAsync(
             cancellationToken);
 
         return Ok(orders);
     }
 
     [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete(
-        int id,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
-        var deleted = await _service.CancelAsync(
+        var deleted = await service.CancelAsync(
             id, cancellationToken);
 
         return deleted
@@ -88,12 +70,9 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(
-        int id,
-        [FromBody] UpdateOrderRequest request,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> Update(int id, [FromBody] UpdateOrderRequest request, CancellationToken cancellationToken)
     {
-        var updated = await _service.UpdateAsync(
+        var updated = await service.UpdateAsync(
             id,
             request.Quantity,
             cancellationToken);
@@ -104,12 +83,10 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPut("{id:int}/submit")]
-    public async Task<ActionResult<SubmitOrderResponse>> Submit(
-        int id,
-        CancellationToken cancellationToken)
+    public async Task<ActionResult<SubmitOrderResponse>> Submit(int id, CancellationToken cancellationToken)
     {
 
-        var response = await _service.SubmitAsync(
+        var response = await service.SubmitAsync(
             id, cancellationToken);
 
         if (response is null)

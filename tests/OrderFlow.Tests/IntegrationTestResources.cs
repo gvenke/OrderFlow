@@ -7,7 +7,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace OrderFlow.IntegrationTests;
 
-internal sealed class IntegrationTestResources : IDisposable
+internal class IntegrationTestResources : IDisposable
 {
     private const string VirtualHost = "orderflow-test";
     private FileStream? _runLock;

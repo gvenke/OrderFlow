@@ -6,7 +6,7 @@ namespace OrderFlow.Orchestrator.Sagas;
 
 public record InventoryDeadlineExpired(Guid CorrelationId, DateTime DeadlineUtc, int Attempt);
 
-public sealed class InventoryDeadlineWorker(
+public class InventoryDeadlineWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<InventoryDeadlineWorker> logger) : BackgroundService
 {

@@ -28,7 +28,7 @@ public interface IMessagingSchemaContext
     string? MessagingSchema { get; }
 }
 
-public sealed class MessagingSchemaModelCacheKeyFactory : IModelCacheKeyFactory
+public class MessagingSchemaModelCacheKeyFactory : IModelCacheKeyFactory
 {
     // EF normally caches one model per context type. Each schema needs its own mapping.
     public object Create(DbContext context, bool designTime) =>

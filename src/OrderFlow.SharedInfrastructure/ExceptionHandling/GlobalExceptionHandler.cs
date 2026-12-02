@@ -8,20 +8,9 @@ using System.Diagnostics;
 
 namespace OrderFlow.SharedInfrastructure.ExceptionHandling;
 
-public sealed class GlobalExceptionHandler : IExceptionHandler
+public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
 {
-    private readonly ILogger<GlobalExceptionHandler> _logger;
-
-    public GlobalExceptionHandler(
-        ILogger<GlobalExceptionHandler> logger)
-    {
-        _logger = logger;
-    }
-
-    public async ValueTask<bool> TryHandleAsync(
-        HttpContext httpContext,
-        Exception exception,
-        CancellationToken cancellationToken)
+    public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         var (statusCode, title, detail) = exception switch
         {
@@ -65,7 +54,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         // Expected business-rule failures are warnings.
         if (statusCode >= 500)
         {
-            _logger.LogError(
+            logger.LogError(
                 exception,
                 "Unhandled exception for {Method} {Path}. TraceId: {TraceId}",
                 httpContext.Request.Method,
@@ -74,7 +63,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         }
         else
         {
-            _logger.LogWarning(
+            logger.LogWarning(
                 "Request failed: {ExceptionType}: {Message}. TraceId: {TraceId}",
                 exception.GetType().Name,
                 exception.Message,

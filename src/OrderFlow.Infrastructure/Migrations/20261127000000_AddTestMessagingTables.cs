@@ -7,7 +7,7 @@ namespace OrderFlow.Infrastructure.Migrations
 {
     [DbContext(typeof(OrderFlowDbContext))]
     [Migration("20261127000000_AddTestMessagingTables")]
-    public sealed class AddTestMessagingTables : Migration
+    public class AddTestMessagingTables : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
         {

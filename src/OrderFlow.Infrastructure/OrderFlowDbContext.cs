@@ -8,16 +8,9 @@ using OrderFlow.Domain.Orders;
 
 namespace OrderFlow.Persistence;
 
-public class OrderFlowDbContext : DbContext, IMessagingSchemaContext
+public class OrderFlowDbContext(DbContextOptions<OrderFlowDbContext> options, IConfiguration? configuration = null) : DbContext(options), IMessagingSchemaContext
 {
-    public OrderFlowDbContext(
-        DbContextOptions<OrderFlowDbContext> options, IConfiguration? configuration = null)
-        : base(options)
-    {
-        MessagingSchema = TestMessaging.GetSchema(configuration);
-    }
-
-    public string? MessagingSchema { get; }
+    public string? MessagingSchema { get; } = TestMessaging.GetSchema(configuration);
 
     public DbSet<Order> Orders => Set<Order>();
 

@@ -8,7 +8,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Payments.Tests;
 
 [TestClass]
-public sealed class PaymentsTestHost
+public class PaymentsTestHost
 {
     private static Process? _process;
     private static string _connectionString = null!;

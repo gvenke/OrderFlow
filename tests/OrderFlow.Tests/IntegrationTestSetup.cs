@@ -9,7 +9,7 @@ using OrderFlow.Tests;
 namespace OrderFlow.IntegrationTests;
 
 [TestClass]
-public sealed class IntegrationTestSetup
+public class IntegrationTestSetup
 {
     private static readonly List<(Process Process, TextWriter Log)> Processes = new();
     private static IntegrationTestResources? _resources;
@@ -146,11 +146,7 @@ public sealed class IntegrationTestSetup
         }
     }
 
-    private static async Task StartServiceAsync(
-        string name,
-        string relativeProjectPath,
-        Uri address,
-        TestContext context)
+    private static async Task StartServiceAsync(string name, string relativeProjectPath, Uri address, TestContext context)
     {
         string projectPath = Path.Combine(
             _repositoryRoot,
@@ -252,10 +248,7 @@ public sealed class IntegrationTestSetup
 
     }
 
-    private static async Task WaitForReadyAsync(
-        string name,
-        Uri address,
-        Process? process = null)
+    private static async Task WaitForReadyAsync(string name, Uri address, Process? process = null)
     {
         var url = new Uri(address, "/health/ready");
 

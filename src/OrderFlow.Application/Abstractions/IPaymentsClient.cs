@@ -4,6 +4,5 @@ namespace OrderFlow.Application.Abstractions;
 
 public interface IPaymentsClient
 {
-    Task<RecordPaymentResponse> RecordAsync(
-        RecordPaymentRequest request, CancellationToken cancellationToken);
+    Task<RecordPaymentResponse> RecordAsync(RecordPaymentRequest request, CancellationToken cancellationToken);
 }

@@ -7,7 +7,7 @@ namespace OrderFlow.Inventory.Persistence.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
     [Migration("20261127000000_AddTestMessagingTables")]
-    public sealed class AddTestMessagingTables : Migration
+    public class AddTestMessagingTables : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
         {

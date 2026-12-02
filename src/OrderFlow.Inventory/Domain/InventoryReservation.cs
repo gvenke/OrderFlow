@@ -7,7 +7,7 @@ public enum ReservationStatus
     Released
 }
 
-public sealed class InventoryReservation
+public class InventoryReservation
 {
     public Guid CorrelationId { get; private set; }
     public Guid? ProductId { get; private set; }
@@ -17,11 +17,7 @@ public sealed class InventoryReservation
 
     private InventoryReservation() { }
 
-    public static InventoryReservation Record(
-        Guid correlationId,
-        Guid productId,
-        int quantity,
-        string? rejectionReason)
+    public static InventoryReservation Record(Guid correlationId, Guid productId, int quantity, string? rejectionReason)
     {
         return new InventoryReservation
         {

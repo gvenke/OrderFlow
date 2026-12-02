@@ -1,6 +1,6 @@
 ﻿namespace OrderFlow.Inventory.Domain;
 
-public sealed class StockItem
+public class StockItem
 {
     public Guid ProductId { get; private set; }
     public int AvailableQuantity { get; private set; }
