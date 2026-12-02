@@ -107,7 +107,7 @@ public class IntegrationTestSetup
 
             await StartServiceAsync(
                 "API",
-                @"src\OrderFlow.Api\OrderFlow.Api.csproj",
+                @"src\OrderFlow.Orders\OrderFlow.Orders.csproj",
                 ApiAddress,
                 context);
 
@@ -302,8 +302,8 @@ public class IntegrationTestSetup
             string project = Path.Combine(
                 directory.FullName,
                 "src",
-                "OrderFlow.Api",
-                "OrderFlow.Api.csproj");
+                "OrderFlow.Orders",
+                "OrderFlow.Orders.csproj");
 
             if (File.Exists(project))
                 return directory.FullName;
