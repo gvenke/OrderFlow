@@ -1,0 +1,104 @@
+using System.Data;
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using OrderFlow.Contracts.Payments;
+
+[assembly: DoNotParallelize]
+
+namespace Payments.Tests;
+
+[TestClass]
+[TestCategory("Integration")]
+public sealed class PaymentSubmissionTests
+{
+    private static readonly Uri Endpoint = new("api/v1/payments", UriKind.Relative);
+    private readonly Guid _paymentId = Guid.NewGuid();
+
+    [TestMethod]
+    public async Task SubmissionPersistsPaymentAndIdenticalRetryReturnsSameRecord()
+    {
+        var request = NewPayment();
+        var expected = new RecordPaymentResponse(
+            request.PaymentId, request.PaymentDesc, request.PaymentAmt, request.Status);
+
+        Assert.AreEqual(expected, await SubmitAsync(request));
+        Assert.AreEqual(expected, await SubmitAsync(request));
+        Assert.AreEqual(expected, await ReadSavedPaymentAsync());
+    }
+
+    [TestMethod]
+    public async Task ReusingPaymentIdWithDifferentValuesReturnsConflict()
+    {
+        var request = NewPayment();
+        var saved = await SubmitAsync(request);
+
+        using var response = await PaymentsTestHost.Api.PostAsJsonAsync(
+            Endpoint, request with { PaymentAmt = request.PaymentAmt + 1 });
+
+        Assert.AreEqual(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.AreEqual(saved, await ReadSavedPaymentAsync());
+    }
+
+    [TestMethod]
+    public async Task InvalidAmountReturnsBadRequestAndDoesNotCreatePayment()
+    {
+        using var response = await PaymentsTestHost.Api.PostAsJsonAsync(
+            Endpoint, NewPayment() with { PaymentAmt = 0 });
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.IsNull(await ReadSavedPaymentAsync());
+
+        using var lookup = await PaymentsTestHost.Api.GetAsync($"api/v1/payments/{_paymentId}");
+        Assert.AreEqual(HttpStatusCode.NotFound, lookup.StatusCode);
+    }
+
+    [TestCleanup]
+    public async Task RemovePaymentFixture()
+    {
+        await using var connection = await PaymentsTestHost.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM dbo.Payments WHERE PaymentId = @paymentId";
+        command.Parameters.Add("@paymentId", SqlDbType.UniqueIdentifier).Value = _paymentId;
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private RecordPaymentRequest NewPayment() =>
+        new(_paymentId, "Payments integration test", 12.34m, "Captured");
+
+    private static async Task<RecordPaymentResponse> SubmitAsync(RecordPaymentRequest request)
+    {
+        using var response = await PaymentsTestHost.Api.PostAsJsonAsync(Endpoint, request);
+        Assert.AreEqual(HttpStatusCode.Created, response.StatusCode);
+        var payment = await response.Content.ReadFromJsonAsync<RecordPaymentResponse>()
+            ?? throw new AssertFailedException("Payment response body was empty.");
+        var location = response.Headers.Location
+            ?? throw new AssertFailedException("Payment response did not include a Location header.");
+        var lookupUrl = new Uri(PaymentsTestHost.Api.BaseAddress!, location);
+        Assert.AreEqual($"/api/v1/payments/{request.PaymentId}", lookupUrl.AbsolutePath);
+
+        using var lookup = await PaymentsTestHost.Api.GetAsync(lookupUrl);
+        Assert.AreEqual(HttpStatusCode.OK, lookup.StatusCode);
+        Assert.AreEqual(payment, await lookup.Content.ReadFromJsonAsync<RecordPaymentResponse>());
+        return payment;
+    }
+
+
+    private async Task<RecordPaymentResponse?> ReadSavedPaymentAsync()
+    {
+        await using var connection = await PaymentsTestHost.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT PaymentId, PaymentDesc, PaymentAmt, Status
+            FROM dbo.Payments
+            WHERE PaymentId = @paymentId
+            """;
+        command.Parameters.Add("@paymentId", SqlDbType.UniqueIdentifier).Value = _paymentId;
+        await using var reader = await command.ExecuteReaderAsync();
+
+        return await reader.ReadAsync()
+            ? new RecordPaymentResponse(
+                reader.GetGuid(0), reader.GetString(1), reader.GetDecimal(2), reader.GetString(3))
+            : null;
+    }
+}

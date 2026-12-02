@@ -1,7 +1,7 @@
 ﻿
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
-using OrderFlow.Domain.Exceptions;
+using OrderFlow.SharedInfrastructure.ExceptionHandling;
 
 namespace OrderFlow.Domain.Orders;
 

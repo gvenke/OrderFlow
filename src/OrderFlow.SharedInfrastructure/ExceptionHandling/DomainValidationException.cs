@@ -1,5 +1,5 @@
 ﻿
-namespace OrderFlow.Domain.Exceptions;
+namespace OrderFlow.SharedInfrastructure.ExceptionHandling;
 
 public class DomainValidationException : Exception
 {

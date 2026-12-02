@@ -1,12 +1,12 @@
 ﻿
-using MassTransit;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
-using OrderFlow.Domain.Exceptions;
 using System.Diagnostics;
 
-namespace OrderFlow.Api.ExceptionHandling;
+namespace OrderFlow.SharedInfrastructure.ExceptionHandling;
 
 public sealed class GlobalExceptionHandler : IExceptionHandler
 {

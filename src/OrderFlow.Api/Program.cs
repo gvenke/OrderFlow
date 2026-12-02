@@ -1,30 +1,31 @@
+using OrderFlow.Application.Abstractions;
+using OrderFlow.Infrastructure;
 
-using OrderFlow.Api.ExceptionHandling;
+using OrderFlow.SharedInfrastructure.ExceptionHandling;
 using OrderFlow.Api.OrderUpdates;
 using OrderFlow.Application.Orders;
 using OrderFlow.Application.Orders.CreateOrder;
 using OrderFlow.Application.Orders.UpdateOrder;
 using OrderFlow.Health;
 using OrderFlow.Persistence;
-using System.Diagnostics;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 
-// Global exception handling
-builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
-
-builder.Services.AddProblemDetails(options =>
+builder.Services.AddHttpClient<IPaymentsClient, PaymentsClient>((services, client) =>
 {
-    options.CustomizeProblemDetails = context =>
-    {
-        context.ProblemDetails.Extensions.TryAdd(
-            "traceId",
-            Activity.Current?.Id ??
-            context.HttpContext.TraceIdentifier);
-    };
+    var configuration = services.GetRequiredService<IConfiguration>();
+    var baseUrl = configuration["Payments:BaseUrl"]
+        ?? throw new InvalidOperationException("The Payments base URL is missing.");
+    var internalKey = configuration["Payments:InternalApiKey"]
+        ?? throw new InvalidOperationException("The Payments internal API key is missing.");
+
+    client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/", UriKind.Absolute);
+    client.DefaultRequestHeaders.Add("X-OrderFlow-Payments-Key", internalKey);
 });
+
+builder.Services.AddOrderFlowExceptionHandling();
 
 builder.Services.AddOpenApi();
 builder.Services.AddApplication();
