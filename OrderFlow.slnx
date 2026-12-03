@@ -2,11 +2,16 @@
   <Folder Name="/Solution Items/">
     <File Path="Directory.Packages.props" />
   </Folder>
+  <Folder Name="/Solution Items/K8S/">
+    <File Path="K8S/local-pvc.yaml" />
+    <File Path="K8S/mssql-plat-depl.yaml" />
+    <File Path="K8S/rabbitmq-depl.yaml" />
+  </Folder>
   <Folder Name="/src/">
-    <Project Path="src/OrderFlow.Orders/OrderFlow.Orders.csproj" />
     <Project Path="src/OrderFlow.Contracts/OrderFlow.Contracts.csproj" />
     <Project Path="src/OrderFlow.Inventory/OrderFlow.Inventory.csproj" />
     <Project Path="src/OrderFlow.Orchestrator/OrderFlow.Orchestrator.csproj" />
+    <Project Path="src/OrderFlow.Orders/OrderFlow.Orders.csproj" />
     <Project Path="src/OrderFlow.Payments/OrderFlow.Payments.csproj" />
     <Project Path="src/OrderFlow.SharedInfrastructure/OrderFlow.SharedInfrastructure.csproj" />
   </Folder>

@@ -1,0 +1,113 @@
+
+# ----------------------------------------
+# RabbitMQ Persistent Storage
+# ----------------------------------------
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rabbitmq-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+
+---
+# ----------------------------------------
+# RabbitMQ Deployment
+# ----------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rabbitmq-depl
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: rabbitmq
+
+  # Prevent two pods from using the
+  # same RabbitMQ data directory.
+  strategy:
+    type: Recreate
+
+  template:
+    metadata:
+      labels:
+        app: rabbitmq
+
+    spec:
+      # Stable hostname for RabbitMQ
+      hostname: rabbitmq
+
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:3-management
+
+          env:
+            - name: RABBITMQ_NODENAME
+              value: rabbit@rabbitmq
+
+          ports:
+            - containerPort: 15672
+              name: rbmq-mgmt-port
+
+            - containerPort: 5672
+              name: rbmq-msg-port
+
+          volumeMounts:
+            - name: rabbitmq-storage
+              mountPath: /var/lib/rabbitmq
+
+      volumes:
+        - name: rabbitmq-storage
+          persistentVolumeClaim:
+            claimName: rabbitmq-pvc
+
+---
+# ----------------------------------------
+# RabbitMQ ClusterIP Service - comment out if you DO want external access
+# ----------------------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq-clusterip-srv
+spec:
+  type: ClusterIP
+  selector:
+    app: rabbitmq
+  ports:
+    - name: rbmq-mgmt-port
+      protocol: TCP
+      port: 15672
+      targetPort: 15672
+
+    - name: rbmq-msg-port
+      protocol: TCP
+      port: 5672
+      targetPort: 5672
+
+---
+# ----------------------------------------
+# RabbitMQ LoadBalancer Service - comment out if you DON'T want external access
+# ----------------------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq-loadbalancer
+spec:
+  type: LoadBalancer
+  selector:
+    app: rabbitmq
+  ports:
+    - name: rbmq-mgmt-port
+      protocol: TCP
+      port: 15672
+      targetPort: 15672
+
+    - name: rbmq-msg-port
+      protocol: TCP
+      port: 5672
+      targetPort: 5672
