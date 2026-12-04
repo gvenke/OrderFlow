@@ -14,7 +14,11 @@ public class OrderSagaDbContext(DbContextOptions<OrderSagaDbContext> options, IC
     protected override IEnumerable<ISagaClassMap>
         Configurations
     {
-        get { yield return new OrderStateMap(); }
+        get
+        {
+            yield return new OrderStateMap();
+            yield return new PaymentStateMap();
+        }
     }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
@@ -43,5 +47,6 @@ public class OrderSagaDbContext(DbContextOptions<OrderSagaDbContext> options, IC
             .ToTable("SagaOutboxState", MessagingSchema);
 
         modelBuilder.Entity<OrderState>().ToTable("OrderSagaStates", MessagingSchema);
+        modelBuilder.Entity<PaymentState>().ToTable("PaymentSagaStates", MessagingSchema);
     }
 }

@@ -1,6 +1,7 @@
 using System.Data;
 using System.Net;
 using System.Net.Http.Json;
+using OrderFlow.Contracts.Events;
 using OrderFlow.Contracts.Requests;
 using OrderFlow.Contracts.Responses;
 using OrderFlow.IntegrationTests;
@@ -182,6 +183,8 @@ public class OrderWorkflowTests : IntegrationTestBase
         Assert.AreEqual(submitted, repeated);
         await WaitForAsync("AwaitingPaymentAuthorization", () => ReadAsync<string>(
             "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", correlationId));
+        await WaitForAsync("AwaitingAuthorization", () => ReadAsync<string>(
+            "OrderFlow", "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", correlationId));
         Assert.AreEqual("Submitted", (await GetOrderAsync(order.Id)).Status);
         Assert.AreEqual("Reserved", await ReservationStatusAsync(correlationId));
         Assert.AreEqual(0, await AvailableStockAsync(productId));
@@ -190,6 +193,59 @@ public class OrderWorkflowTests : IntegrationTestBase
         await WaitForAsync("Cancelled", async () => (await GetOrderAsync(order.Id)).Status);
         Assert.AreEqual("Released", await ReservationStatusAsync(correlationId));
         Assert.AreEqual(1, await AvailableStockAsync(productId));
+    }
+
+    [TestMethod]
+    public async Task AuthorizationBeforeSubmissionMakesOrderReadyWithoutSendingAuthorizationRequest()
+    {
+        var resources = IntegrationTestSetup.LocalResources;
+        if (resources is null)
+        {
+            Assert.Inconclusive("This test requires the local RabbitMQ test host for message observation.");
+            return;
+        }
+
+        var productId = await SeedStockAsync(1);
+        var order = await CreateOrderAsync(productId, 1);
+        var id = await GetCorrelationIdAsync(order.Id);
+        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(order.Id)).Status);
+
+        var queue = $"test-payment-observation-{id:N}";
+        try
+        {
+            await resources.ObservePaymentSagaAsync(queue);
+            await resources.PublishPaymentAuthorizedAsync(
+                new PaymentAuthorized(id, $"test-{id:N}", 12.34m, "USD", DateTimeOffset.UtcNow.AddHours(1)));
+            await WaitForAsync("AwaitingCheckoutSubmission", () => ReadAsync<string>(
+                "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
+            await WaitForAsync("Authorized", () => ReadAsync<string>(
+                "OrderFlow", "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
+
+            Assert.AreEqual(Guid.Empty, await ReadAsync<Guid>(
+                "OrderFlow", "SELECT PaymentId FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
+            Assert.AreEqual($"test-{id:N}", await ReadAsync<string>(
+                "OrderFlow", "SELECT ProviderPaymentId FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
+
+            await SubmitAsync(order.Id);
+            await WaitForAsync("ReadyForShipping", () => ReadAsync<string>(
+                "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
+
+            // Allow the consumer outbox to dispatch any command staged by the transition.
+            var observation = System.Diagnostics.Stopwatch.StartNew();
+            do
+            {
+                Assert.IsFalse(await resources.ReadAuthorizationRequestAsync(queue, id),
+                    "Submission sent AuthorizePayment after authorization was already recorded.");
+                await Task.Delay(TimeSpan.FromMilliseconds(200));
+            } while (observation.Elapsed < TimeSpan.FromSeconds(3));
+
+            Assert.AreEqual("Authorized", await ReadAsync<string>(
+                "OrderFlow", "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
+        }
+        finally
+        {
+            await resources.DeleteObservationQueueAsync(queue);
+        }
     }
 
     private static async Task<Guid> GetCorrelationIdAsync(int orderId)
@@ -347,6 +403,7 @@ public class OrderWorkflowTests : IntegrationTestBase
         await using var deleteOrder = orders.CreateCommand();
         deleteOrder.Transaction = transaction;
         deleteOrder.CommandText = """
+            DELETE FROM test.PaymentSagaStates WHERE CorrelationId = @id;
             DELETE FROM test.OrderSagaStates WHERE CorrelationId = @id;
             DELETE FROM Orders WHERE Id = @orderId AND ProductId = @productId AND CorrelationId = @id;
             """;

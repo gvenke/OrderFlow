@@ -1,9 +1,9 @@
 <Solution>
   <Folder Name="/Solution Items/">
     <File Path="Directory.Packages.props" />
+    <File Path="Shared User Secrets.txt" />
   </Folder>
   <Folder Name="/Solution Items/K8S/">
-    <File Path="K8S/local-pvc.yaml" />
     <File Path="K8S/mssql-plat-depl.yaml" />
     <File Path="K8S/rabbitmq-depl.yaml" />
   </Folder>

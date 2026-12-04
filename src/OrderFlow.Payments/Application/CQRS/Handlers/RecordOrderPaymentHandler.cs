@@ -1,7 +1,7 @@
-using OrderFlow.Application.Abstractions;
+using OrderFlow.Payments.Abstractions;
 using OrderFlow.Contracts.Requests;
 
-namespace OrderFlow.Application.CQRS;
+namespace OrderFlow.Payments.Application.CQRS;
 
 public class RecordOrderPaymentHandler(IPaymentsClient paymentsClient)
 {

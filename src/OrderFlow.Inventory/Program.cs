@@ -6,7 +6,11 @@ using OrderFlow.Inventory.Infrastructure.Messaging.Consumers;
 using OrderFlow.Inventory.Infrastructure.Persistence;
 using System.Data;
 
+using OrderFlow.SharedInfrastructure.Configuration;
+
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Environment.IsDevelopment())
+    builder.Configuration.InsertSharedUserSecrets();
 
 // Give the health listener its own port when the launcher supplies no URL or port.
 if (string.IsNullOrWhiteSpace(builder.Configuration["urls"])

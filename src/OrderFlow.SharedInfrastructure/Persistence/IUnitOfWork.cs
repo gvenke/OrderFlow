@@ -1,4 +1,4 @@
-﻿namespace OrderFlow.Application.Abstractions;
+﻿namespace OrderFlow.SharedInfrastructure.Persistence;
 
 public interface IUnitOfWork
 {

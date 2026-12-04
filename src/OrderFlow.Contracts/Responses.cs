@@ -2,7 +2,10 @@
 
 public record CreateOrderResponse(
     int Id,
-    string Status);
+    string Status)
+{
+    public Guid CorrelationId { get; init; }
+}
 
 public record GetOrderResponse(
     int Id,

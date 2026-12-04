@@ -1,10 +1,11 @@
+using OrderFlow.SharedInfrastructure.Persistence;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.Application.Abstractions;
 using OrderFlow.Application.CQRS;
 using OrderFlow.Application.Services;
 using OrderFlow.Infrastructure.Messaging.Consumers;
-using OrderFlow.Persistence.Messaging;
+using OrderFlow.SharedInfrastructure.Messaging;
 using OrderFlow.Infrastructure.Persistence;
 
 using OrderFlow.Infrastructure;
@@ -20,7 +21,6 @@ public static class StartupExtensions
         services.AddScoped<CancelOrderHandler>();
         services.AddScoped<UpdateOrderHandler>();
         services.AddScoped<SubmitOrderHandler>();
-        //services.AddScoped<RecordOrderPaymentHandler>();
         services.AddScoped<OrderService>();
         services.AddScoped<OrderEventService>();
         return services;
@@ -41,7 +41,7 @@ public static class StartupExtensions
 
         services.AddScoped<IOrderRepository, OrderRepository>();
 
-        services.AddScoped<IUnitOfWork, PersistenceUnitOfWork>();
+        services.AddScoped<IUnitOfWork, PersistenceUnitOfWork<OrderFlowDbContext>>();
 
         services.AddScoped<
             IIntegrationEventPublisher,

@@ -2,10 +2,15 @@ using MassTransit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.Health;
+using OrderFlow.Contracts.Constants;
 using OrderFlow.Orchestrator.Persistence;
 using OrderFlow.Orchestrator.Sagas;
 
+using OrderFlow.SharedInfrastructure.Configuration;
+
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Environment.IsDevelopment())
+    builder.Configuration.InsertSharedUserSecrets();
 
 // Give the health listener its own port when the launcher supplies no URL or port.
 if (string.IsNullOrWhiteSpace(builder.Configuration["urls"])
@@ -70,6 +75,13 @@ builder.Services.AddMassTransit(x =>
             r.ExistingDbContext<OrderSagaDbContext>();
         });
 
+    x.AddSagaStateMachine<PaymentStateMachine, PaymentState>()
+        .EntityFrameworkRepository(repository =>
+        {
+            repository.ConcurrencyMode = ConcurrencyMode.Pessimistic;
+            repository.ExistingDbContext<OrderSagaDbContext>();
+        });
+
     // Consumer Outbox for reliable message processing
     x.AddEntityFrameworkOutbox<OrderSagaDbContext>(o =>
     {
@@ -86,7 +98,14 @@ builder.Services.AddMassTransit(x =>
             h.Password(rabbitPassword);
         });
 
-        // Creates the receive endpoints for registered sagas
+        cfg.ReceiveEndpoint(Constants.Saga, endpoint =>
+        {
+            endpoint.UseMessageRetry(retry => retry.Intervals(100, 500, 1000, 2000));
+            endpoint.UseEntityFrameworkOutbox<OrderSagaDbContext>(context);
+            endpoint.ConfigureSaga<PaymentState>(context);
+        });
+
+        // Creates the remaining receive endpoints
         cfg.ConfigureEndpoints(context);
     });
 });

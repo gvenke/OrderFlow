@@ -1,4 +1,5 @@
-﻿using MassTransit;
+﻿using OrderFlow.SharedInfrastructure.Persistence;
+using MassTransit;
 using OrderFlow.Application.Abstractions;
 using OrderFlow.Contracts.Events;
 using OrderFlow.Domain.Orders;

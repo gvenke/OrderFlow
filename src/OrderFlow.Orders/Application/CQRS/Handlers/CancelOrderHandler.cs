@@ -1,4 +1,6 @@
-﻿using OrderFlow.Application.Abstractions;
+﻿using OrderFlow.SharedInfrastructure.Persistence;
+using OrderFlow.Application.Abstractions;
+using OrderFlow.SharedInfrastructure.Messaging;
 using OrderFlow.Contracts.Events;
 using OrderFlow.Domain.Orders;
 
@@ -24,11 +26,11 @@ public class CancelOrderHandler(IOrderRepository repository, IIntegrationEventPu
         {
             await publisher.PublishAsync(
                 new OrderCancellationRequested(order.CorrelationId),
-                cancellationToken);
+                cancellationToken, commitChanges: false);
         }
 
         await publisher.PublishAsync(
-            new OrderStatusChanged(order.CorrelationId, order.Id, order.Status.ToString()), cancellationToken);
+            new OrderStatusChanged(order.CorrelationId, order.Id, order.Status.ToString()), cancellationToken, commitChanges: false);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return true;
     }

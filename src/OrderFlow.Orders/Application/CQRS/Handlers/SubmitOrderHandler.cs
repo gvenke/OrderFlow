@@ -1,4 +1,6 @@
-﻿using OrderFlow.Application.Abstractions;
+using OrderFlow.SharedInfrastructure.Persistence;
+using OrderFlow.Application.Abstractions;
+using OrderFlow.SharedInfrastructure.Messaging;
 using OrderFlow.Contracts.Events;
 
 
@@ -19,9 +21,9 @@ public class SubmitOrderHandler(IOrderRepository repository, IIntegrationEventPu
         if (order.Submit())
         {
             await publisher.PublishAsync(
-                new OrderCheckoutSubmitted(order.CorrelationId), cancellationToken);
+                new OrderCheckoutSubmitted(order.CorrelationId), cancellationToken, commitChanges: false);
             await publisher.PublishAsync(
-                new OrderStatusChanged(order.CorrelationId, order.Id, order.Status.ToString()), cancellationToken);
+                new OrderStatusChanged(order.CorrelationId, order.Id, order.Status.ToString()), cancellationToken, commitChanges: false);
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 

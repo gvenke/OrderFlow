@@ -1,7 +1,7 @@
 using OrderFlow.Contracts.Requests;
 using OrderFlow.Contracts.Responses;
 
-namespace OrderFlow.Application.Abstractions;
+namespace OrderFlow.Payments.Abstractions;
 
 public interface IPaymentsClient
 {

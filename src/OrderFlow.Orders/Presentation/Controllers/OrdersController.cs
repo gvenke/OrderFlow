@@ -31,7 +31,7 @@ public class OrdersController(CreateOrderHandler createOrder, OrderService servi
         return CreatedAtAction(
             nameof(GetById),
             new { id = order.Id },
-            new CreateOrderResponse(order.Id, order.Status.ToString()));
+            new CreateOrderResponse(order.Id, order.Status.ToString()) { CorrelationId = order.CorrelationId });
     }
 
     [HttpGet("{id:int}")]
@@ -60,9 +60,7 @@ public class OrdersController(CreateOrderHandler createOrder, OrderService servi
         var deleted = await service.CancelAsync(
             id, cancellationToken);
 
-        return deleted
-            ? NoContent()
-            : NotFound();
+        return NoContent();
     }
 
     [HttpPut("{id:int}")]

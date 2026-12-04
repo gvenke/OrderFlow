@@ -52,3 +52,15 @@ public record InventoryRejected(
 public record ReleaseInventory(Guid CorrelationId) : IEvent;
 
 public record InventoryReleased(Guid CorrelationId) : IEvent;
+
+public record AuthorizePayment(Guid CorrelationId) : IEvent;
+
+public record CapturePayment(Guid CorrelationId, Guid PaymentId, string PaymentDesc, decimal PaymentAmt) : IEvent;
+
+public record PaymentAuthorized(Guid CorrelationId, string ProviderPaymentId, decimal AuthorizedAmount, string Currency, DateTimeOffset CaptureBefore) : IEvent;
+
+public record PaymentAuthorizationFailed(Guid CorrelationId, string Reason) : IEvent;
+
+public record PaymentCaptured(Guid CorrelationId, Guid PaymentId) : IEvent;
+
+public record PaymentCaptureFailed(Guid CorrelationId, Guid PaymentId, string Reason) : IEvent;

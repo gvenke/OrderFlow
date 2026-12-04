@@ -1,21 +1,119 @@
-﻿using MassTransit;
+using MassTransit;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore;
+using OrderFlow.Contracts.Constants;
 using OrderFlow.Contracts.Events;
+using OrderFlow.Orchestrator.Persistence;
+﻿using MassTransit;
 
 namespace OrderFlow.Orchestrator.Sagas;
+
+public class OrderState : SagaStateMachineInstance
+{
+    public Guid CorrelationId { get; set; }
+
+    public string CurrentState { get; set; } = string.Empty;
+
+    public Guid ProductId { get; set; }
+
+    public int Quantity { get; set; }
+
+    public DateTime SubmittedAtUtc { get; set; }
+
+    public DateTime? InventoryDeadlineUtc { get; set; }
+
+    public int InventoryAttempts { get; set; }
+
+    public string? InventoryRecoveryReason { get; set; }
+
+    public void StartInventoryOperation()
+    {
+        InventoryAttempts = 0;
+        InventoryRecoveryReason = null;
+        RecordInventoryAttempt();
+    }
+
+    public void RecordInventoryAttempt()
+    {
+        InventoryAttempts++;
+        InventoryDeadlineUtc = DateTime.UtcNow.AddSeconds(15);
+    }
+
+    public void ClearInventoryRecovery()
+    {
+        InventoryDeadlineUtc = null;
+        InventoryRecoveryReason = null;
+    }
+}
+
+public class OrderStateMap : SagaClassMap<OrderState>
+{
+    protected override void Configure(EntityTypeBuilder<OrderState> entity, ModelBuilder model)
+    {
+        entity.ToTable("OrderSagaStates");
+
+        entity.Property(x => x.CurrentState)
+            .HasMaxLength(64);
+
+        entity.Property(x => x.ProductId)
+            .IsRequired();
+
+        entity.Property(x => x.Quantity)
+            .IsRequired();
+
+        entity.Property(x => x.SubmittedAtUtc)
+            .IsRequired();
+
+        entity.HasIndex(x => x.InventoryDeadlineUtc)
+            .HasFilter("[InventoryDeadlineUtc] IS NOT NULL");
+        entity.Property(x => x.InventoryRecoveryReason).HasMaxLength(200);
+    }
+}
+
+public class OrderStateDefinition
+    : SagaDefinition<OrderState>
+{
+    public OrderStateDefinition()
+    {
+        Endpoint(e =>
+        {
+            e.Name = "order-saga";
+            e.ConcurrentMessageLimit = 8;
+        });
+    }
+
+    protected override void ConfigureSaga(IReceiveEndpointConfigurator endpointConfigurator, ISagaConfigurator<OrderState> sagaConfigurator, IRegistrationContext context)
+    {
+        endpointConfigurator.UseMessageRetry(r =>
+            r.Intervals(
+                100,
+                500,
+                1000,
+                2000));
+
+        endpointConfigurator
+            .UseEntityFrameworkOutbox<OrderSagaDbContext>(
+                context);
+    }
+}
 
 public class OrderStateMachine : MassTransitStateMachine<OrderState>
 {
     private static readonly Uri InventoryQueue = new("queue:inventory");
+    private static readonly Uri PaymentSagaQueue = new($"queue:{Constants.Saga}");
     private const int MaxInventoryAttempts = 3;
 
     public State AwaitingInventory { get; private set; } = null!;
     public State AwaitingPaymentAuthorization { get; private set; } = null!;
+    public State AwaitingCheckoutSubmission { get; private set; } = null!;
+    public State ReadyForShipping { get; private set; } = null!;
     public State AwaitingPayment { get; private set; } = null!;
     public State ReleasingInventory { get; private set; } = null!;
     public State ReservationNeedsRecovery { get; private set; } = null!;
     public State ReleaseNeedsRecovery { get; private set; } = null!;
 
     public Event<OrderReservationRequested> OrderReservationRequested { get; private set; } = null!;
+    public Event<PaymentAuthorized> PaymentAuthorizationConfirmed { get; private set; } = null!;
     public Event<OrderCheckoutSubmitted> OrderCheckoutSubmitted { get; private set; } = null!;
     public Event<OrderSubmitted> OrderSubmitted { get; private set; } = null!;
     public Event<InventoryReserved> InventoryReserved { get; private set; } = null!;
@@ -32,6 +130,12 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
 
         Event(() => OrderReservationRequested, x =>
             x.CorrelateById(context => context.Message.CorrelationId));
+
+        Event(() => PaymentAuthorizationConfirmed, options =>
+        {
+            options.CorrelateById(context => context.Message.CorrelationId);
+            options.OnMissingInstance(missing => missing.Discard());
+        });
 
         Event(() => OrderCheckoutSubmitted, x =>
         {
@@ -108,25 +212,42 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
                 .Finalize(),
             BeginRelease());
 
-        // This is the submit-before-webhook path. Capture will require both signals.
-        // The future webhook-first path must remember authorization until submission arrives.
+        // Either submission or authorization can arrive first.
         During(AwaitingPayment,
             When(OrderCheckoutSubmitted)
                 .Then(context => context.Saga.SubmittedAtUtc = DateTime.UtcNow)
-                .TransitionTo(AwaitingPaymentAuthorization));
+                .Send(PaymentSagaQueue, context => new AuthorizePayment(context.Saga.CorrelationId))
+                .TransitionTo(AwaitingPaymentAuthorization),
+            When(PaymentAuthorizationConfirmed)
+                .TransitionTo(AwaitingCheckoutSubmission));
+
+        During(AwaitingCheckoutSubmission,
+            Ignore(PaymentAuthorizationConfirmed),
+            When(OrderCheckoutSubmitted)
+                .Then(context => context.Saga.SubmittedAtUtc = DateTime.UtcNow)
+                .TransitionTo(ReadyForShipping));
 
         During(AwaitingPaymentAuthorization,
-            Ignore(OrderCheckoutSubmitted));
+            Ignore(OrderCheckoutSubmitted),
+            When(PaymentAuthorizationConfirmed)
+                .TransitionTo(ReadyForShipping));
 
-        During(AwaitingPayment, AwaitingPaymentAuthorization,
-            Ignore(OrderSubmitted),
-            Ignore(OrderReservationRequested),
-            Ignore(InventoryReserved),
-            Ignore(InventoryRejected),
-            Ignore(InventoryDeadlineExpired),
-            Ignore(ReserveInventoryFaulted),
-            Ignore(ReleaseInventoryFaulted),
-            BeginRelease());
+        During(ReadyForShipping,
+            Ignore(OrderCheckoutSubmitted),
+            Ignore(PaymentAuthorizationConfirmed));
+
+        foreach (var paymentState in new[] { AwaitingPayment, AwaitingCheckoutSubmission, AwaitingPaymentAuthorization, ReadyForShipping })
+        {
+            During(paymentState,
+                Ignore(OrderSubmitted),
+                Ignore(OrderReservationRequested),
+                Ignore(InventoryReserved),
+                Ignore(InventoryRejected),
+                Ignore(InventoryDeadlineExpired),
+                Ignore(ReserveInventoryFaulted),
+                Ignore(ReleaseInventoryFaulted),
+                BeginRelease());
+        }
 
         During(ReleasingInventory,
             RetryInventory(ReleaseNeedsRecovery, retry =>
@@ -137,6 +258,7 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
         During(ReleasingInventory, ReleaseNeedsRecovery,
             Ignore(OrderSubmitted),
             Ignore(OrderReservationRequested),
+            Ignore(PaymentAuthorizationConfirmed),
             Ignore(OrderCancellationRequested),
             Ignore(OrderCheckoutSubmitted),
             Ignore(InventoryReserved),

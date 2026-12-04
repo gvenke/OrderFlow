@@ -38,8 +38,7 @@ public class OrderService(IOrderRepository repository, CreateOrderHandler create
 
         return new CreateOrderResponse(
             result.Id,
-           // result.CorrelationId,
-            result.Status.ToString());
+            result.Status.ToString()) { CorrelationId = result.CorrelationId };
     }
 
     public Task<bool> CancelAsync(int id, CancellationToken cancellationToken)

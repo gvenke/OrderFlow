@@ -1,25 +1,15 @@
 using OrderFlow.Orders;
-using OrderFlow.Application.Abstractions;
-using OrderFlow.Infrastructure;
 
 using OrderFlow.SharedInfrastructure.ExceptionHandling;
 using OrderFlow.Health;
 
+using OrderFlow.SharedInfrastructure.Configuration;
+
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Environment.IsDevelopment())
+    builder.Configuration.InsertSharedUserSecrets();
 
 builder.Services.AddControllers();
-
-builder.Services.AddHttpClient<IPaymentsClient, PaymentsClient>((services, client) =>
-{
-    var configuration = services.GetRequiredService<IConfiguration>();
-    var baseUrl = configuration["Payments:BaseUrl"]
-        ?? throw new InvalidOperationException("The Payments base URL is missing.");
-    var internalKey = configuration["Payments:InternalApiKey"]
-        ?? throw new InvalidOperationException("The Payments internal API key is missing.");
-
-    client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/", UriKind.Absolute);
-    client.DefaultRequestHeaders.Add("X-OrderFlow-Payments-Key", internalKey);
-});
 
 builder.Services.AddOrderFlowExceptionHandling();
 

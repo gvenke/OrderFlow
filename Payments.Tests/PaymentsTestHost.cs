@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
+using OrderFlow.SharedInfrastructure.Configuration;
 
 namespace Payments.Tests;
 
@@ -19,6 +20,7 @@ public class PaymentsTestHost
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = cancellation.Token;
         var settings = new ConfigurationBuilder()
+            .AddSharedUserSecrets()
             .AddUserSecrets<PaymentsTestHost>()
             .AddEnvironmentVariables()
             .Build();

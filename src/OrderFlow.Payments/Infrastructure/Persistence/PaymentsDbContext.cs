@@ -1,3 +1,4 @@
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.Payments.Domain;
 
@@ -11,6 +12,11 @@ public class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options)
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.AddInboxStateEntity();
+        modelBuilder.AddOutboxMessageEntity();
+        modelBuilder.AddOutboxStateEntity();
+
         var payment = modelBuilder.Entity<Payment>();
         payment.ToTable("Payments", "dbo");
         payment.HasKey(x => x.PaymentId).HasName("PK_Payments");

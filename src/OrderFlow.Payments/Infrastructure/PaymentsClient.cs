@@ -1,9 +1,9 @@
-using OrderFlow.Application.Abstractions;
+using OrderFlow.Payments.Abstractions;
 using OrderFlow.Contracts.Requests;
 using OrderFlow.Contracts.Responses;
 
 
-namespace OrderFlow.Infrastructure;
+namespace OrderFlow.Payments.Infrastructure;
 
 public class PaymentsClient(HttpClient client) : IPaymentsClient
 {

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Configuration;
+using OrderFlow.SharedInfrastructure.Configuration;
 
 namespace OrderFlow.IntegrationTests;
 
@@ -14,6 +15,7 @@ public class IntegrationTestSetup
 
     private static readonly Uri OrchestratorAddress = new("http://127.0.0.1:5101");
     private static readonly Uri InventoryAddress = new("http://127.0.0.1:5102");
+    internal static IntegrationTestResources? LocalResources => _resources;
     internal static Uri ApiAddress { get; private set; } = null!;
 
     internal static string GetConnectionString(string database)
@@ -55,6 +57,7 @@ public class IntegrationTestSetup
         var settings = new ConfigurationBuilder()
             .SetBasePath(AppContext.BaseDirectory)
             .AddJsonFile("appsettings.json", optional: true)
+            .AddSharedUserSecrets()
             .AddUserSecrets<IntegrationTestSetup>()
             .AddEnvironmentVariables()
             .Build();
