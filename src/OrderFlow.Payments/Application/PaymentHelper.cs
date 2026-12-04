@@ -10,7 +10,7 @@ namespace OrderFlow.Payments.Application
     public class PaymentHelper
     {
 
-        public async Task SendAuthorizationNotificationAsync(IPaymentAuthorizationConsumer consumer, IIntegrationEventPublisher publisher, JsonElement data, CancellationToken cancellationToken)
+        public static async Task SendAuthorizationNotificationAsync(IPaymentAuthorizationConsumer consumer, IIntegrationEventPublisher publisher, JsonElement data, CancellationToken cancellationToken)
         {
             var result = await consumer.ConvertToResultAsync(data, cancellationToken);
             switch (result.Status)

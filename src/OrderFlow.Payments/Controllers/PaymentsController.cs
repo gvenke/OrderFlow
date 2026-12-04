@@ -39,6 +39,7 @@ public class PaymentsController(
     {
         var payment = await updatePayment.HandleAsync(
             new UpdatePaymentCommand(paymentId, request), cancellationToken);
+
         return NoContent();
     }
 
@@ -52,23 +53,7 @@ public class PaymentsController(
     [HttpPost("authorize/{provider}")]
     public async Task<IActionResult> Authorize(string provider, [FromBody] JsonElement request, CancellationToken cancellationToken, [FromServices] IPaymentAuthorizationConsumer consumer, [FromServices] IIntegrationEventPublisher publisher)
     {
-        var result = await consumer.ConvertToResultAsync(request, cancellationToken);
-        switch (result.Status)
-        {
-            case PaymentStatus.Authorized:
-                await publisher.PublishAsync(new PaymentAuthorized(
-                    result.CorrelationId, result.ProviderPaymentId,
-                    result.AuthorizedAmount, result.Currency, result.CaptureBefore), cancellationToken, commitChanges: true);
-                break;
-            case PaymentStatus.Rejected:
-                await publisher.PublishAsync(new PaymentAuthorizationFailed(
-                    result.CorrelationId, result.Reason ?? "Payment authorization was rejected."),
-                    cancellationToken, commitChanges: true);
-                break;
-            default:
-                throw new InvalidOperationException("Unsupported payment authorization status.");
-        }
-
-        return NoContent();
+        await PaymentHelper.SendAuthorizationNotificationAsync(consumer, publisher, request, cancellationToken);
+        return Accepted();
     }
 }
