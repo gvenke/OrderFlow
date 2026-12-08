@@ -1,4 +1,4 @@
-using OrderFlow.Contracts.Constants;
+using OrderFlow.SharedContracts.Constants;
 using OrderFlow.Payments.Abstractions;
 using OrderFlow.SharedInfrastructure.ExceptionHandling;
 

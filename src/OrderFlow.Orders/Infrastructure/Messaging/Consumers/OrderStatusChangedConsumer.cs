@@ -1,6 +1,6 @@
 using MassTransit;
 using OrderFlow.Application.Abstractions;
-using OrderFlow.Contracts.Events;
+using OrderFlow.SharedContracts.Events;
 
 namespace OrderFlow.Infrastructure.Messaging.Consumers;
 

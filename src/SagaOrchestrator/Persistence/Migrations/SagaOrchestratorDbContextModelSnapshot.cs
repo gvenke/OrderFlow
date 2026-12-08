@@ -3,20 +3,17 @@ using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using OrderFlow.Orchestrator.Persistence;
+using SagaOrchestrator.Persistence;
 
 #nullable disable
 
-namespace OrderFlow.Orchestrator.Persistence.Migrations
+namespace SagaOrchestrator.Persistence.Migrations
 {
-    [DbContext(typeof(OrderSagaDbContext))]
-    [Migration("20261204062750_TrackPaymentAuthorization")]
-    partial class TrackPaymentAuthorization
+    [DbContext(typeof(SagaOrchestratorDbContext))]
+    partial class SagaOrchestratorDbContextModelSnapshot : ModelSnapshot
     {
-        /// <inheritdoc />
-        protected override void BuildTargetModel(ModelBuilder modelBuilder)
+        protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
@@ -195,7 +192,7 @@ namespace OrderFlow.Orchestrator.Persistence.Migrations
                     b.ToTable("SagaOutboxState", (string)null);
                 });
 
-            modelBuilder.Entity("OrderFlow.Orchestrator.Sagas.OrderState", b =>
+            modelBuilder.Entity("SagaOrchestrator.Sagas.OrderState", b =>
                 {
                     b.Property<Guid>("CorrelationId")
                         .HasColumnType("uniqueidentifier");
@@ -232,7 +229,7 @@ namespace OrderFlow.Orchestrator.Persistence.Migrations
                     b.ToTable("OrderSagaStates", (string)null);
                 });
 
-            modelBuilder.Entity("OrderFlow.Orchestrator.Sagas.PaymentState", b =>
+            modelBuilder.Entity("SagaOrchestrator.Sagas.PaymentState", b =>
                 {
                     b.Property<Guid>("CorrelationId")
                         .HasColumnType("uniqueidentifier");

@@ -1,4 +1,4 @@
-using OrderFlow.Contracts.Responses;
+using OrderFlow.SharedContracts.Responses;
 using OrderFlow.SharedInfrastructure.ExceptionHandling;
 
 namespace OrderFlow.Payments.Application;

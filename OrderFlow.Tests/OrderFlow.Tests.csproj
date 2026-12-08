@@ -14,7 +14,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="MSTest.TestAdapter" />
     <PackageReference Include="MSTest.TestFramework" />
-    <ProjectReference Include="../src/OrderFlow.Contracts/OrderFlow.Contracts.csproj" />
+    <ProjectReference Include="../src/OrderFlow.SharedContracts/OrderFlow.SharedContracts.csproj" />
     <ProjectReference Include="../src/OrderFlow.SharedInfrastructure/OrderFlow.SharedInfrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>

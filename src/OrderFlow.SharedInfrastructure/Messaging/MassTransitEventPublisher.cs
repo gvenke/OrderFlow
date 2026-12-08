@@ -1,5 +1,5 @@
 ﻿using MassTransit;
-using OrderFlow.Contracts.Events;
+using OrderFlow.SharedContracts.Events;
 using OrderFlow.SharedInfrastructure.Persistence;
 
 namespace OrderFlow.SharedInfrastructure.Messaging;

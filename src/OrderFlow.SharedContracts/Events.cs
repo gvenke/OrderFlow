@@ -1,4 +1,4 @@
-namespace OrderFlow.Contracts.Events;
+namespace OrderFlow.SharedContracts.Events;
 
 public interface IEvent
 {

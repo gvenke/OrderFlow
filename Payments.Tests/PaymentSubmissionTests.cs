@@ -1,8 +1,8 @@
 using System.Data;
 using System.Net;
 using System.Net.Http.Json;
-using OrderFlow.Contracts.Requests;
-using OrderFlow.Contracts.Responses;
+using OrderFlow.SharedContracts.Requests;
+using OrderFlow.SharedContracts.Responses;
 
 [assembly: DoNotParallelize]
 

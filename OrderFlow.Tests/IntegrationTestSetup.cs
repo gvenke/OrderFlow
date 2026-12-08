@@ -28,6 +28,7 @@ public class IntegrationTestSetup
         {
             "OrderFlow" => resources.OrdersConnectionString,
             "Inventory" => resources.InventoryConnectionString,
+            "SagaOrchestrator" => resources.SagaConnectionString,
             _ => throw new ArgumentOutOfRangeException(nameof(database), database, null)
         };
     }
@@ -72,6 +73,7 @@ public class IntegrationTestSetup
         {
             GetDeployedConnectionString(settings, "OrderFlow");
             GetDeployedConnectionString(settings, "Inventory");
+            GetDeployedConnectionString(settings, "SagaOrchestrator");
             // Deployment owns broker preparation and service startup in this mode.
             await WaitForReadyAsync("Deployed API", ApiAddress);
             _deployedSettings = settings;
@@ -101,7 +103,7 @@ public class IntegrationTestSetup
 
             await StartServiceAsync(
                 "Orchestrator",
-                @"src\OrderFlow.Orchestrator\OrderFlow.Orchestrator.csproj",
+                @"src\SagaOrchestrator\SagaOrchestrator.csproj",
                 OrchestratorAddress,
                 context);
 

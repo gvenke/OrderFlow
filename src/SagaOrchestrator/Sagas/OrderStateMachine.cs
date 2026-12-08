@@ -1,12 +1,12 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore;
-using OrderFlow.Contracts.Constants;
-using OrderFlow.Contracts.Events;
-using OrderFlow.Orchestrator.Persistence;
+using OrderFlow.SharedContracts.Constants;
+using OrderFlow.SharedContracts.Events;
+using SagaOrchestrator.Persistence;
 ﻿using MassTransit;
 
-namespace OrderFlow.Orchestrator.Sagas;
+namespace SagaOrchestrator.Sagas;
 
 public class OrderState : SagaStateMachineInstance
 {
@@ -92,7 +92,7 @@ public class OrderStateDefinition
                 2000));
 
         endpointConfigurator
-            .UseEntityFrameworkOutbox<OrderSagaDbContext>(
+            .UseEntityFrameworkOutbox<SagaOrchestratorDbContext>(
                 context);
     }
 }

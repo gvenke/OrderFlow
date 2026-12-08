@@ -1,5 +1,5 @@
-﻿using OrderFlow.Contracts.Constants;
-using OrderFlow.Contracts.Events;
+﻿using OrderFlow.SharedContracts.Constants;
+using OrderFlow.SharedContracts.Events;
 using OrderFlow.Payments.Abstractions;
 using OrderFlow.SharedInfrastructure.ExceptionHandling;
 using OrderFlow.SharedInfrastructure.Messaging;

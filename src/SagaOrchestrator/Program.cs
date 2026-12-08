@@ -2,9 +2,9 @@ using MassTransit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.Health;
-using OrderFlow.Contracts.Constants;
-using OrderFlow.Orchestrator.Persistence;
-using OrderFlow.Orchestrator.Sagas;
+using OrderFlow.SharedContracts.Constants;
+using SagaOrchestrator.Persistence;
+using SagaOrchestrator.Sagas;
 
 using OrderFlow.SharedInfrastructure.Configuration;
 
@@ -25,9 +25,9 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["urls"])
 // -----------------------------------------------------
 
 var connectionString = builder.Configuration
-    .GetConnectionString("OrderFlow")
+    .GetConnectionString("SagaOrchestrator")
     ?? throw new InvalidOperationException(
-        "ConnectionStrings:OrderFlow is missing.");
+        "ConnectionStrings:SagaOrchestrator is missing.");
 
 var rabbitHost = builder.Configuration["RabbitMq:Host"]
     ?? "localhost";
@@ -44,13 +44,12 @@ var rabbitPassword = builder.Configuration["RabbitMq:Password"]
 // EF Core - Saga Persistence
 // -----------------------------------------------------
 
-builder.Services.AddDbContext<OrderSagaDbContext>(options =>
+builder.Services.AddDbContext<SagaOrchestratorDbContext>(options =>
 {
     options.UseSqlServer(connectionString, sql =>
     {
-        // Separate migration history from Orders API
         sql.MigrationsHistoryTable(
-            "__OrderSagaMigrationsHistory");
+            "__SagaOrchestratorMigrationsHistory");
     });
 });
 
@@ -72,18 +71,18 @@ builder.Services.AddMassTransit(x =>
                 ConcurrencyMode.Pessimistic;
 
             // Use our registered DbContext
-            r.ExistingDbContext<OrderSagaDbContext>();
+            r.ExistingDbContext<SagaOrchestratorDbContext>();
         });
 
     x.AddSagaStateMachine<PaymentStateMachine, PaymentState>()
         .EntityFrameworkRepository(repository =>
         {
             repository.ConcurrencyMode = ConcurrencyMode.Pessimistic;
-            repository.ExistingDbContext<OrderSagaDbContext>();
+            repository.ExistingDbContext<SagaOrchestratorDbContext>();
         });
 
     // Consumer Outbox for reliable message processing
-    x.AddEntityFrameworkOutbox<OrderSagaDbContext>(o =>
+    x.AddEntityFrameworkOutbox<SagaOrchestratorDbContext>(o =>
     {
         // Resolve SQL lock table names from the EF model for the current schema.
         o.UseSqlServer(false);
@@ -101,7 +100,7 @@ builder.Services.AddMassTransit(x =>
         cfg.ReceiveEndpoint(Constants.Saga, endpoint =>
         {
             endpoint.UseMessageRetry(retry => retry.Intervals(100, 500, 1000, 2000));
-            endpoint.UseEntityFrameworkOutbox<OrderSagaDbContext>(context);
+            endpoint.UseEntityFrameworkOutbox<SagaOrchestratorDbContext>(context);
             endpoint.ConfigureSaga<PaymentState>(context);
         });
 
@@ -122,7 +121,7 @@ builder.Services.AddHostedService<InventoryDeadlineWorker>();
 
 // NEW: Health checks
 builder.Services.AddHealthChecks()
-    .AddDbContextCheck<OrderSagaDbContext>(
+    .AddDbContextCheck<SagaOrchestratorDbContext>(
         name: "saga-database",
         tags: new[] { "ready" });
 

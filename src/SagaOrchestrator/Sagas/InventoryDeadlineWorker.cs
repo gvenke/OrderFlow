@@ -1,8 +1,8 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using OrderFlow.Orchestrator.Persistence;
+using SagaOrchestrator.Persistence;
 
-namespace OrderFlow.Orchestrator.Sagas;
+namespace SagaOrchestrator.Sagas;
 
 public record InventoryDeadlineExpired(Guid CorrelationId, DateTime DeadlineUtc, int Attempt);
 
@@ -18,7 +18,7 @@ public class InventoryDeadlineWorker(
             try
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
-                var db = scope.ServiceProvider.GetRequiredService<OrderSagaDbContext>();
+                var db = scope.ServiceProvider.GetRequiredService<SagaOrchestratorDbContext>();
                 var now = DateTime.UtcNow;
                 var expired = await db.Set<OrderState>()
                     .AsNoTracking()

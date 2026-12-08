@@ -1,8 +1,8 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using OrderFlow.Application.Services;
 using OrderFlow.Application.CQRS;
-using OrderFlow.Contracts.Requests;
-using OrderFlow.Contracts.Responses;
+using OrderFlow.SharedContracts.Requests;
+using OrderFlow.SharedContracts.Responses;
 
 namespace OrderFlow.Orders.Presentation.Controllers;
 

@@ -1,7 +1,7 @@
 ﻿using OrderFlow.SharedInfrastructure.Persistence;
 using OrderFlow.Application.Abstractions;
 using OrderFlow.SharedInfrastructure.Messaging;
-using OrderFlow.Contracts.Events;
+using OrderFlow.SharedContracts.Events;
 using OrderFlow.Domain.Orders;
 
 namespace OrderFlow.Application.Services;

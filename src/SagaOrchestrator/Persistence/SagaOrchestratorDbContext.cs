@@ -3,11 +3,11 @@ using OrderFlow.SharedInfrastructure;
 using MassTransit;
 using MassTransit.EntityFrameworkCoreIntegration;
 using Microsoft.EntityFrameworkCore;
-using OrderFlow.Orchestrator.Sagas;
+using SagaOrchestrator.Sagas;
 
-namespace OrderFlow.Orchestrator.Persistence;
+namespace SagaOrchestrator.Persistence;
 
-public class OrderSagaDbContext(DbContextOptions<OrderSagaDbContext> options, IConfiguration? configuration = null) : SagaDbContext(options), IMessagingSchemaContext
+public class SagaOrchestratorDbContext(DbContextOptions<SagaOrchestratorDbContext> options, IConfiguration? configuration = null) : SagaDbContext(options), IMessagingSchemaContext
 {
     public string? MessagingSchema { get; } = TestMessaging.GetSchema(configuration);
 
@@ -31,8 +31,6 @@ public class OrderSagaDbContext(DbContextOptions<OrderSagaDbContext> options, IC
     {
         base.OnModelCreating(modelBuilder);
 
-        // Unique names because the Orders API
-        // uses the same development database.
         modelBuilder.AddInboxStateEntity();
         modelBuilder.AddOutboxMessageEntity();
         modelBuilder.AddOutboxStateEntity();

@@ -1,4 +1,4 @@
-﻿using OrderFlow.Contracts.Events;
+﻿using OrderFlow.SharedContracts.Events;
 
 namespace OrderFlow.SharedInfrastructure.Messaging
 {

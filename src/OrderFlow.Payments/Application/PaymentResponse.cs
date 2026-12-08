@@ -1,4 +1,4 @@
-using OrderFlow.Contracts.Responses;
+using OrderFlow.SharedContracts.Responses;
 using OrderFlow.Payments.Domain;
 
 namespace OrderFlow.Payments.Application;

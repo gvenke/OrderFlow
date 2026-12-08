@@ -1,4 +1,4 @@
-namespace OrderFlow.Contracts.Constants
+namespace OrderFlow.SharedContracts.Constants
 {
     public static class Constants
     {

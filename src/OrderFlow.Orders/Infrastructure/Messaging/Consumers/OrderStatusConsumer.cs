@@ -1,6 +1,6 @@
 ﻿using MassTransit;
 using OrderFlow.Application.Services;
-using OrderFlow.Contracts.Events;
+using OrderFlow.SharedContracts.Events;
 using OrderFlow.Domain.Orders;
 
 namespace OrderFlow.Infrastructure.Messaging.Consumers;

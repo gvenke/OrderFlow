@@ -1,4 +1,4 @@
-﻿namespace OrderFlow.Contracts.Responses;
+﻿namespace OrderFlow.SharedContracts.Responses;
 
 public record CreateOrderResponse(
     int Id,

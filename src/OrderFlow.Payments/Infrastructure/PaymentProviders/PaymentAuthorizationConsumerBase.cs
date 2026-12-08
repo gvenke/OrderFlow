@@ -1,5 +1,5 @@
 using System.Text.Json;
-using OrderFlow.Contracts.Events;
+using OrderFlow.SharedContracts.Events;
 using OrderFlow.Payments.Abstractions;
 using OrderFlow.SharedInfrastructure.ExceptionHandling;
 

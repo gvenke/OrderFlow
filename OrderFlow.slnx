@@ -8,9 +8,9 @@
     <File Path="K8S/rabbitmq-depl.yaml" />
   </Folder>
   <Folder Name="/src/">
-    <Project Path="src/OrderFlow.Contracts/OrderFlow.Contracts.csproj" />
+    <Project Path="src/OrderFlow.SharedContracts/OrderFlow.SharedContracts.csproj" />
     <Project Path="src/OrderFlow.Inventory/OrderFlow.Inventory.csproj" />
-    <Project Path="src/OrderFlow.Orchestrator/OrderFlow.Orchestrator.csproj" />
+    <Project Path="src/SagaOrchestrator/SagaOrchestrator.csproj" />
     <Project Path="src/OrderFlow.Orders/OrderFlow.Orders.csproj" />
     <Project Path="src/OrderFlow.Payments/OrderFlow.Payments.csproj" />
     <Project Path="src/OrderFlow.SharedInfrastructure/OrderFlow.SharedInfrastructure.csproj" />

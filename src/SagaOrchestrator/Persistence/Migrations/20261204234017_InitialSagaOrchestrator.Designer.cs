@@ -5,15 +5,15 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using OrderFlow.Orchestrator.Persistence;
+using SagaOrchestrator.Persistence;
 
 #nullable disable
 
-namespace OrderFlow.Orchestrator.Persistence.Migrations
+namespace SagaOrchestrator.Persistence.Migrations
 {
-    [DbContext(typeof(OrderSagaDbContext))]
-    [Migration("20261125015401_AddInventoryRecovery")]
-    partial class AddInventoryRecovery
+    [DbContext(typeof(SagaOrchestratorDbContext))]
+    [Migration("20261204234017_InitialSagaOrchestrator")]
+    partial class InitialSagaOrchestrator
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -195,7 +195,7 @@ namespace OrderFlow.Orchestrator.Persistence.Migrations
                     b.ToTable("SagaOutboxState", (string)null);
                 });
 
-            modelBuilder.Entity("OrderFlow.Orchestrator.Sagas.OrderState", b =>
+            modelBuilder.Entity("SagaOrchestrator.Sagas.OrderState", b =>
                 {
                     b.Property<Guid>("CorrelationId")
                         .HasColumnType("uniqueidentifier");
@@ -230,6 +230,46 @@ namespace OrderFlow.Orchestrator.Persistence.Migrations
                         .HasFilter("[InventoryDeadlineUtc] IS NOT NULL");
 
                     b.ToTable("OrderSagaStates", (string)null);
+                });
+
+            modelBuilder.Entity("SagaOrchestrator.Sagas.PaymentState", b =>
+                {
+                    b.Property<Guid>("CorrelationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AuthorizationFailureReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal?>("AuthorizedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset?>("CaptureBefore")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("CurrentState")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("OrderCorrelationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ProviderPaymentId")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.HasKey("CorrelationId");
+
+                    b.ToTable("PaymentSagaStates", (string)null);
                 });
 
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.OutboxMessage", b =>

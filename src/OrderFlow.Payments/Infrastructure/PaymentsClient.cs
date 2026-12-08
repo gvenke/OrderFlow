@@ -1,6 +1,6 @@
 using OrderFlow.Payments.Abstractions;
-using OrderFlow.Contracts.Requests;
-using OrderFlow.Contracts.Responses;
+using OrderFlow.SharedContracts.Requests;
+using OrderFlow.SharedContracts.Responses;
 
 
 namespace OrderFlow.Payments.Infrastructure;

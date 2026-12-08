@@ -1,6 +1,6 @@
 ﻿using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using OrderFlow.Contracts.Events;
+using OrderFlow.SharedContracts.Events;
 using OrderFlow.Inventory.Domain;
 using OrderFlow.Inventory.Infrastructure.Persistence;
 

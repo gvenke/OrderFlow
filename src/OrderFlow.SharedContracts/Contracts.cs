@@ -1,4 +1,4 @@
-﻿namespace OrderFlow.Contracts;
+﻿namespace OrderFlow.SharedContracts;
 
 
 

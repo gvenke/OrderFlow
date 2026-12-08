@@ -1,5 +1,5 @@
-using OrderFlow.Contracts.Requests;
-using OrderFlow.Contracts.Responses;
+using OrderFlow.SharedContracts.Requests;
+using OrderFlow.SharedContracts.Responses;
 using OrderFlow.Payments.Domain;
 using OrderFlow.SharedInfrastructure.ExceptionHandling;
 

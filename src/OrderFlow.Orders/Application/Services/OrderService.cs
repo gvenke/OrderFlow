@@ -1,7 +1,7 @@
 ﻿using OrderFlow.Application.Abstractions;
 using OrderFlow.Application.CQRS;
-using OrderFlow.Contracts.Requests;
-using OrderFlow.Contracts.Responses;
+using OrderFlow.SharedContracts.Requests;
+using OrderFlow.SharedContracts.Responses;
 using OrderFlow.Domain.Orders;
 
 namespace OrderFlow.Application.Services;

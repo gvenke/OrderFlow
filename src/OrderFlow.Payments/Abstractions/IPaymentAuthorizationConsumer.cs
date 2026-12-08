@@ -1,6 +1,6 @@
 using System.Text.Json;
-using OrderFlow.Contracts.Constants;
-using OrderFlow.Contracts.Events;
+using OrderFlow.SharedContracts.Constants;
+using OrderFlow.SharedContracts.Events;
 
 namespace OrderFlow.Payments.Abstractions;
 

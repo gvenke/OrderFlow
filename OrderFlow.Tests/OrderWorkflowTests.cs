@@ -1,9 +1,9 @@
 using System.Data;
 using System.Net;
 using System.Net.Http.Json;
-using OrderFlow.Contracts.Events;
-using OrderFlow.Contracts.Requests;
-using OrderFlow.Contracts.Responses;
+using OrderFlow.SharedContracts.Events;
+using OrderFlow.SharedContracts.Requests;
+using OrderFlow.SharedContracts.Responses;
 using OrderFlow.IntegrationTests;
 
 [assembly: DoNotParallelize]
@@ -107,7 +107,7 @@ public class OrderWorkflowTests : IntegrationTestBase
         var order = await CreateOrderAsync(productId, 2);
         var id = await GetCorrelationIdAsync(order.Id);
         await WaitForAsync("AwaitingPayment", () => ReadAsync<string>(
-            "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
+            "SagaOrchestrator", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
         await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(order.Id)).Status);
         Assert.AreEqual("Reserved", await ReservationStatusAsync(id));
         Assert.AreEqual(1, await AvailableStockAsync(productId));
@@ -133,7 +133,7 @@ public class OrderWorkflowTests : IntegrationTestBase
         Task<string?> ReadSagaState()
         {
             return ReadAsync<string>(
-                "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id);
+                "SagaOrchestrator", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id);
         }
 
         await WaitForAsync("AwaitingPayment", ReadSagaState);
@@ -142,7 +142,7 @@ public class OrderWorkflowTests : IntegrationTestBase
 
         // Re-create the durable state left when Inventory committed but its reply never arrived.
         // The real worker, RabbitMQ, saga, and Inventory consumer handle the retry.
-        await using (var connection = await OpenAsync("OrderFlow"))
+        await using (var connection = await OpenAsync("SagaOrchestrator"))
         {
             await using var command = connection.CreateCommand();
             command.CommandText = """
@@ -157,7 +157,7 @@ public class OrderWorkflowTests : IntegrationTestBase
         }
 
         await WaitForAsync("AwaitingPayment", ReadSagaState);
-        Assert.AreEqual(2, await ReadAsync<int>("OrderFlow",
+        Assert.AreEqual(2, await ReadAsync<int>("SagaOrchestrator",
             "SELECT InventoryAttempts FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
         Assert.AreEqual("Reserved", await ReservationStatusAsync(id));
         Assert.AreEqual(1, await AvailableStockAsync(productId));
@@ -182,9 +182,9 @@ public class OrderWorkflowTests : IntegrationTestBase
         Assert.AreEqual(correlationId, submitted.CorrelationId);
         Assert.AreEqual(submitted, repeated);
         await WaitForAsync("AwaitingPaymentAuthorization", () => ReadAsync<string>(
-            "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", correlationId));
+            "SagaOrchestrator", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", correlationId));
         await WaitForAsync("AwaitingAuthorization", () => ReadAsync<string>(
-            "OrderFlow", "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", correlationId));
+            "SagaOrchestrator", "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", correlationId));
         Assert.AreEqual("Submitted", (await GetOrderAsync(order.Id)).Status);
         Assert.AreEqual("Reserved", await ReservationStatusAsync(correlationId));
         Assert.AreEqual(0, await AvailableStockAsync(productId));
@@ -217,18 +217,18 @@ public class OrderWorkflowTests : IntegrationTestBase
             await resources.PublishPaymentAuthorizedAsync(
                 new PaymentAuthorized(id, $"test-{id:N}", 12.34m, "USD", DateTimeOffset.UtcNow.AddHours(1)));
             await WaitForAsync("AwaitingCheckoutSubmission", () => ReadAsync<string>(
-                "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
+                "SagaOrchestrator", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
             await WaitForAsync("Authorized", () => ReadAsync<string>(
-                "OrderFlow", "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
+                "SagaOrchestrator", "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
 
             Assert.AreEqual(Guid.Empty, await ReadAsync<Guid>(
-                "OrderFlow", "SELECT PaymentId FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
+                "SagaOrchestrator", "SELECT PaymentId FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
             Assert.AreEqual($"test-{id:N}", await ReadAsync<string>(
-                "OrderFlow", "SELECT ProviderPaymentId FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
+                "SagaOrchestrator", "SELECT ProviderPaymentId FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
 
             await SubmitAsync(order.Id);
             await WaitForAsync("ReadyForShipping", () => ReadAsync<string>(
-                "OrderFlow", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
+                "SagaOrchestrator", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
 
             // Allow the consumer outbox to dispatch any command staged by the transition.
             var observation = System.Diagnostics.Stopwatch.StartNew();
@@ -240,7 +240,7 @@ public class OrderWorkflowTests : IntegrationTestBase
             } while (observation.Elapsed < TimeSpan.FromSeconds(3));
 
             Assert.AreEqual("Authorized", await ReadAsync<string>(
-                "OrderFlow", "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
+                "SagaOrchestrator", "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
         }
         finally
         {
@@ -399,12 +399,19 @@ public class OrderWorkflowTests : IntegrationTestBase
         await delete.ExecuteNonQueryAsync();
         Assert.IsNull(await ReservationStatusAsync(correlationId), "Cleanup cannot remove a reservation that still holds stock.");
 
+        await using var saga = await OpenAsync("SagaOrchestrator");
+        await using var deleteSaga = saga.CreateCommand();
+        deleteSaga.CommandText = """
+            DELETE FROM test.PaymentSagaStates WHERE CorrelationId = @id;
+            DELETE FROM test.OrderSagaStates WHERE CorrelationId = @id;
+            """;
+        deleteSaga.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = correlationId;
+        await deleteSaga.ExecuteNonQueryAsync();
+
         await using var transaction = orders.BeginTransaction();
         await using var deleteOrder = orders.CreateCommand();
         deleteOrder.Transaction = transaction;
         deleteOrder.CommandText = """
-            DELETE FROM test.PaymentSagaStates WHERE CorrelationId = @id;
-            DELETE FROM test.OrderSagaStates WHERE CorrelationId = @id;
             DELETE FROM Orders WHERE Id = @orderId AND ProductId = @productId AND CorrelationId = @id;
             """;
         deleteOrder.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = correlationId;

@@ -2,7 +2,7 @@
 using OrderFlow.Application.Abstractions;
 using OrderFlow.SharedInfrastructure.Messaging;
 using OrderFlow.Domain.Orders;
-using OrderFlow.Contracts.Events;
+using OrderFlow.SharedContracts.Events;
 
 namespace OrderFlow.Application.CQRS;
 

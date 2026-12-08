@@ -1,4 +1,4 @@
-﻿namespace OrderFlow.Contracts.Requests;
+﻿namespace OrderFlow.SharedContracts.Requests;
 
 public record CreateOrderRequest(
     Guid ProductId,

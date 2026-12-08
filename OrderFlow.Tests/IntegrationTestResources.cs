@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using OrderFlow.Contracts.Events;
+using OrderFlow.SharedContracts.Events;
 using Microsoft.Extensions.Configuration;
 
 namespace OrderFlow.IntegrationTests;
@@ -25,6 +25,7 @@ internal class IntegrationTestResources : IDisposable
 
         OrdersConnectionString = Required(settings, "ConnectionStrings:OrderFlow");
         InventoryConnectionString = Required(settings, "ConnectionStrings:Inventory");
+        SagaConnectionString = Required(settings, "ConnectionStrings:SagaOrchestrator");
         _brokerHost = settings["RabbitMq:Host"] ?? "localhost";
         _brokerUser = Required(settings, "RabbitMq:Username");
         _brokerPassword = Required(settings, "RabbitMq:Password");
@@ -43,6 +44,7 @@ internal class IntegrationTestResources : IDisposable
 
     public string OrdersConnectionString { get; }
     public string InventoryConnectionString { get; }
+    public string SagaConnectionString { get; }
 
     public async Task PrepareAsync()
     {
@@ -67,14 +69,14 @@ internal class IntegrationTestResources : IDisposable
 
     public async Task PublishPaymentAuthorizedAsync(PaymentAuthorized message)
     {
-        var messageType = "urn:message:OrderFlow.Contracts.Events:PaymentAuthorized";
+        var messageType = "urn:message:OrderFlow.SharedContracts.Events:PaymentAuthorized";
         var envelope = JsonSerializer.Serialize(new
         {
             messageId = Guid.NewGuid(),
             messageType = new[] { messageType },
             message
         }, JsonSerializerOptions.Web);
-        var exchange = Uri.EscapeDataString("OrderFlow.Contracts.Events:PaymentAuthorized");
+        var exchange = Uri.EscapeDataString("OrderFlow.SharedContracts.Events:PaymentAuthorized");
         using var response = await _management.PostAsJsonAsync($"api/exchanges/{VirtualHost}/{exchange}/publish", new
         {
             properties = new { content_type = "application/vnd.masstransit+json" },
@@ -94,7 +96,7 @@ internal class IntegrationTestResources : IDisposable
             new { durable = false, auto_delete = false, arguments = new Dictionary<string, int> { ["x-expires"] = 120_000 } });
         create.EnsureSuccessStatusCode();
 
-        var exchange = Uri.EscapeDataString(OrderFlow.Contracts.Constants.Constants.Saga);
+        var exchange = Uri.EscapeDataString(OrderFlow.SharedContracts.Constants.Constants.Saga);
         using var bind = await _management.PostAsJsonAsync($"api/bindings/{VirtualHost}/e/{exchange}/q/{queue}",
             new { routing_key = "", arguments = new Dictionary<string, object>() });
         bind.EnsureSuccessStatusCode();
@@ -110,7 +112,7 @@ internal class IntegrationTestResources : IDisposable
         {
             using var envelope = JsonDocument.Parse(delivery.GetProperty("payload").GetString()!);
             var root = envelope.RootElement;
-            if (root.GetProperty("messageType").EnumerateArray().Any(type => type.GetString() == "urn:message:OrderFlow.Contracts.Events:AuthorizePayment") &&
+            if (root.GetProperty("messageType").EnumerateArray().Any(type => type.GetString() == "urn:message:OrderFlow.SharedContracts.Events:AuthorizePayment") &&
                 root.GetProperty("message").GetProperty("correlationId").GetGuid() == correlationId)
             {
                 return true;
@@ -131,6 +133,7 @@ internal class IntegrationTestResources : IDisposable
     {
         startInfo.Environment["ConnectionStrings__OrderFlow"] = OrdersConnectionString;
         startInfo.Environment["ConnectionStrings__Inventory"] = InventoryConnectionString;
+        startInfo.Environment["ConnectionStrings__SagaOrchestrator"] = SagaConnectionString;
         startInfo.Environment["RabbitMq__Host"] = _brokerHost;
         startInfo.Environment["RabbitMq__Username"] = _brokerUser;
         startInfo.Environment["RabbitMq__Password"] = _brokerPassword;

@@ -1,9 +1,9 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OrderFlow.Contracts.Events;
+using OrderFlow.SharedContracts.Events;
 
-namespace OrderFlow.Orchestrator.Sagas;
+namespace SagaOrchestrator.Sagas;
 
 public class PaymentState : SagaStateMachineInstance
 {

@@ -1,28 +1,36 @@
-using Microsoft.EntityFrameworkCore.Infrastructure;
+﻿using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
-namespace OrderFlow.Orchestrator.Persistence.Migrations
+#nullable disable
+
+namespace SagaOrchestrator.Persistence.Migrations
 {
-    [DbContext(typeof(OrderSagaDbContext))]
-    [Migration("20261127000000_AddTestMessagingTables")]
-    public class AddTestMessagingTables : Migration
+    /// <inheritdoc />
+    public partial class InitialSagaOrchestrator : Migration
     {
+        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // Install the test tables alongside the regular tables. The EF snapshot describes
-            // the default model, and the service selects the test mappings at runtime.
-            migrationBuilder.EnsureSchema("test");
+            CreateTables(migrationBuilder, null);
+            migrationBuilder.EnsureSchema(name: "test");
+            CreateTables(migrationBuilder, "test");
+        }
 
+        private static void CreateTables(MigrationBuilder migrationBuilder, string schema)
+        {
             migrationBuilder.CreateTable(
                 name: "OrderSagaStates",
-                schema: "test",
+                schema: schema,
                 columns: table => new
                 {
                     CorrelationId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     CurrentState = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
                     ProductId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     Quantity = table.Column<int>(type: "int", nullable: false),
-                    SubmittedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false)
+                    SubmittedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    InventoryDeadlineUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    InventoryAttempts = table.Column<int>(type: "int", nullable: false),
+                    InventoryRecoveryReason = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true)
                 },
                 constraints: table =>
                 {
@@ -30,8 +38,28 @@ namespace OrderFlow.Orchestrator.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "PaymentSagaStates",
+                schema: schema,
+                columns: table => new
+                {
+                    CorrelationId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    CurrentState = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    PaymentId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    OrderCorrelationId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    ProviderPaymentId = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: true),
+                    AuthorizedAmount = table.Column<decimal>(type: "decimal(18,2)", precision: 18, scale: 2, nullable: true),
+                    Currency = table.Column<string>(type: "nvarchar(3)", maxLength: 3, nullable: true),
+                    CaptureBefore = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
+                    AuthorizationFailureReason = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_PaymentSagaStates", x => x.CorrelationId);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "SagaInboxState",
-                schema: "test",
+                schema: schema,
                 columns: table => new
                 {
                     Id = table.Column<long>(type: "bigint", nullable: false)
@@ -55,7 +83,7 @@ namespace OrderFlow.Orchestrator.Persistence.Migrations
 
             migrationBuilder.CreateTable(
                 name: "SagaOutboxState",
-                schema: "test",
+                schema: schema,
                 columns: table => new
                 {
                     OutboxId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
@@ -72,7 +100,7 @@ namespace OrderFlow.Orchestrator.Persistence.Migrations
 
             migrationBuilder.CreateTable(
                 name: "SagaOutboxMessage",
-                schema: "test",
+                schema: schema,
                 columns: table => new
                 {
                     SequenceNumber = table.Column<long>(type: "bigint", nullable: false)
@@ -104,39 +132,46 @@ namespace OrderFlow.Orchestrator.Persistence.Migrations
                     table.ForeignKey(
                         name: "FK_SagaOutboxMessage_SagaInboxState_InboxMessageId_InboxConsumerId",
                         columns: x => new { x.InboxMessageId, x.InboxConsumerId },
-                        principalSchema: "test",
                         principalTable: "SagaInboxState",
+                        principalSchema: schema,
                         principalColumns: new[] { "MessageId", "ConsumerId" });
                     table.ForeignKey(
                         name: "FK_SagaOutboxMessage_SagaOutboxState_OutboxId",
                         column: x => x.OutboxId,
-                        principalSchema: "test",
                         principalTable: "SagaOutboxState",
+                        principalSchema: schema,
                         principalColumn: "OutboxId");
                 });
 
             migrationBuilder.CreateIndex(
+                name: "IX_OrderSagaStates_InventoryDeadlineUtc",
+                table: "OrderSagaStates",
+                schema: schema,
+                column: "InventoryDeadlineUtc",
+                filter: "[InventoryDeadlineUtc] IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_SagaInboxState_Delivered",
                 table: "SagaInboxState",
-                schema: "test",
+                schema: schema,
                 column: "Delivered");
 
             migrationBuilder.CreateIndex(
                 name: "IX_SagaOutboxMessage_EnqueueTime",
                 table: "SagaOutboxMessage",
-                schema: "test",
+                schema: schema,
                 column: "EnqueueTime");
 
             migrationBuilder.CreateIndex(
                 name: "IX_SagaOutboxMessage_ExpirationTime",
                 table: "SagaOutboxMessage",
-                schema: "test",
+                schema: schema,
                 column: "ExpirationTime");
 
             migrationBuilder.CreateIndex(
                 name: "IX_SagaOutboxMessage_InboxMessageId_InboxConsumerId_SequenceNumber",
                 table: "SagaOutboxMessage",
-                schema: "test",
+                schema: schema,
                 columns: new[] { "InboxMessageId", "InboxConsumerId", "SequenceNumber" },
                 unique: true,
                 filter: "[InboxMessageId] IS NOT NULL AND [InboxConsumerId] IS NOT NULL");
@@ -144,7 +179,7 @@ namespace OrderFlow.Orchestrator.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_SagaOutboxMessage_OutboxId_SequenceNumber",
                 table: "SagaOutboxMessage",
-                schema: "test",
+                schema: schema,
                 columns: new[] { "OutboxId", "SequenceNumber" },
                 unique: true,
                 filter: "[OutboxId] IS NOT NULL");
@@ -152,46 +187,38 @@ namespace OrderFlow.Orchestrator.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_SagaOutboxState_Created",
                 table: "SagaOutboxState",
-                schema: "test",
+                schema: schema,
                 column: "Created");
-
-            migrationBuilder.AddColumn<int>(
-                name: "InventoryAttempts",
-                table: "OrderSagaStates",
-                schema: "test",
-                type: "int",
-                nullable: false,
-                defaultValue: 0);
-
-            migrationBuilder.AddColumn<DateTime>(
-                name: "InventoryDeadlineUtc",
-                table: "OrderSagaStates",
-                schema: "test",
-                type: "datetime2",
-                nullable: true);
-
-            migrationBuilder.AddColumn<string>(
-                name: "InventoryRecoveryReason",
-                table: "OrderSagaStates",
-                schema: "test",
-                type: "nvarchar(200)",
-                maxLength: 200,
-                nullable: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_OrderSagaStates_InventoryDeadlineUtc",
-                table: "OrderSagaStates",
-                schema: "test",
-                column: "InventoryDeadlineUtc",
-                filter: "[InventoryDeadlineUtc] IS NOT NULL");
         }
 
+        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(name: "SagaOutboxMessage", schema: "test");
-            migrationBuilder.DropTable(name: "SagaOutboxState", schema: "test");
-            migrationBuilder.DropTable(name: "SagaInboxState", schema: "test");
-            migrationBuilder.DropTable(name: "OrderSagaStates", schema: "test");
+            DropTables(migrationBuilder, "test");
+            DropTables(migrationBuilder, null);
+        }
+
+        private static void DropTables(MigrationBuilder migrationBuilder, string schema)
+        {
+            migrationBuilder.DropTable(
+                name: "OrderSagaStates",
+                schema: schema);
+
+            migrationBuilder.DropTable(
+                name: "PaymentSagaStates",
+                schema: schema);
+
+            migrationBuilder.DropTable(
+                name: "SagaOutboxMessage",
+                schema: schema);
+
+            migrationBuilder.DropTable(
+                name: "SagaInboxState",
+                schema: schema);
+
+            migrationBuilder.DropTable(
+                name: "SagaOutboxState",
+                schema: schema);
         }
     }
 }

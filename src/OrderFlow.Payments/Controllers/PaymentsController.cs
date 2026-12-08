@@ -1,9 +1,9 @@
 using OrderFlow.SharedInfrastructure.Messaging;
 using Microsoft.AspNetCore.Mvc;
-using OrderFlow.Contracts.Constants;
-using OrderFlow.Contracts.Events;
-using OrderFlow.Contracts.Requests;
-using OrderFlow.Contracts.Responses;
+using OrderFlow.SharedContracts.Constants;
+using OrderFlow.SharedContracts.Events;
+using OrderFlow.SharedContracts.Requests;
+using OrderFlow.SharedContracts.Responses;
 using OrderFlow.Payments.Abstractions;
 using OrderFlow.Payments.Application;
 using System.Text.Json;
@@ -23,6 +23,7 @@ public class PaymentsController(
     {
         var payment = await getPaymentById.HandleAsync(
             new GetPaymentByIdQuery(paymentId), cancellationToken);
+
         return Ok(payment);
     }
 
