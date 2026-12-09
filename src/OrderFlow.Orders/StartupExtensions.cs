@@ -18,9 +18,6 @@ public static class StartupExtensions
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddScoped<CreateOrderHandler>();
-        services.AddScoped<CancelOrderHandler>();
-        services.AddScoped<UpdateOrderHandler>();
-        services.AddScoped<SubmitOrderHandler>();
         services.AddScoped<OrderService>();
         services.AddScoped<OrderEventService>();
         return services;
@@ -73,7 +70,6 @@ public static class StartupExtensions
 
             x.AddConsumer<OrderStatusConsumer, OrderStatusConsumerDefinition>();
             configureBus?.Invoke(x);
-            //x.AddConsumer<OrderCancelledConsumer>();
         });
 
         // Allow startup to wait for MassTransit.

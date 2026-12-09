@@ -1,3 +1,4 @@
+using OrderFlow.Inventory.Infrastructure.Messaging;
 using MassTransit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
@@ -38,6 +39,12 @@ builder.Services.AddDbContext<InventoryDbContext>(options =>
 builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<InventoryConsumer>();
+    x.AddSagaStateMachine<InventoryStateMachine, InventoryState>()
+        .EntityFrameworkRepository(repository =>
+        {
+            repository.ConcurrencyMode = ConcurrencyMode.Pessimistic;
+            repository.ExistingDbContext<InventoryDbContext>();
+        });
 
     x.AddEntityFrameworkOutbox<InventoryDbContext>(options =>
     {
@@ -61,6 +68,7 @@ builder.Services.AddMassTransit(x =>
 
             endpoint.UseEntityFrameworkOutbox<InventoryDbContext>(context);
             endpoint.ConfigureConsumer<InventoryConsumer>(context);
+            endpoint.ConfigureSaga<InventoryState>(context);
         });
     });
 });

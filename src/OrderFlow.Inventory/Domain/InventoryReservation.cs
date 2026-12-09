@@ -1,10 +1,11 @@
-﻿namespace OrderFlow.Inventory.Domain;
+namespace OrderFlow.Inventory.Domain;
 
 public enum ReservationStatus
 {
     Reserved,
     Rejected,
-    Released
+    Released,
+    Committed
 }
 
 public class InventoryReservation
@@ -40,5 +41,21 @@ public class InventoryReservation
         };
     }
 
-    public void Release() => Status = ReservationStatus.Released;
+    public void RecordRetry(string? rejectionReason)
+    {
+        RejectionReason = rejectionReason;
+        Status = rejectionReason is null ? ReservationStatus.Reserved : ReservationStatus.Rejected;
+    }
+
+    public void Commit()
+    {
+        if (Status == ReservationStatus.Reserved)
+            Status = ReservationStatus.Committed;
+    }
+
+    public void Release()
+    {
+        if (Status != ReservationStatus.Committed)
+            Status = ReservationStatus.Released;
+    }
 }

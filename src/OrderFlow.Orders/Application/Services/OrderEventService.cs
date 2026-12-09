@@ -1,4 +1,4 @@
-﻿using OrderFlow.SharedInfrastructure.Persistence;
+using OrderFlow.SharedInfrastructure.Persistence;
 using OrderFlow.Application.Abstractions;
 using OrderFlow.SharedInfrastructure.Messaging;
 using OrderFlow.SharedContracts.Events;
@@ -19,14 +19,16 @@ public class OrderEventService(IOrderRepository repository, IUnitOfWork unitOfWo
                 $"Order not found: {correlationId}");
 
         var previousStatus = order.Status;
+        var previousQuantity = order.Quantity;
         transition(order);
-        if (order.Status == previousStatus)
-            return;
+        if (order.Status != previousStatus)
+        {
+            await publisher.PublishAsync(
+                new OrderStatusChanged(order.CorrelationId, order.Id, order.Status.ToString()),
+                cancellationToken, commitChanges: false);
+        }
 
-        await publisher.PublishAsync(
-            new OrderStatusChanged(order.CorrelationId, order.Id, order.Status.ToString()), cancellationToken, commitChanges: false);
-
-        await unitOfWork.SaveChangesAsync(
-            cancellationToken);
+        if (order.Status != previousStatus || order.Quantity != previousQuantity)
+            await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 }

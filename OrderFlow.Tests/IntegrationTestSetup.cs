@@ -43,7 +43,8 @@ public class IntegrationTestSetup
 
     private static readonly HttpClient Http = new()
     {
-        Timeout = TimeSpan.FromSeconds(2)
+        // The readiness endpoint checks SQL Server, including the first connection.
+        Timeout = TimeSpan.FromSeconds(15)
     };
 
     private static string _repositoryRoot = "";

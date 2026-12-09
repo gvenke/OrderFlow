@@ -1,4 +1,4 @@
-﻿using OrderFlow.SharedInfrastructure.Persistence;
+using OrderFlow.SharedInfrastructure.Persistence;
 using OrderFlow.Application.Abstractions;
 using OrderFlow.SharedInfrastructure.Messaging;
 using OrderFlow.Domain.Orders;
@@ -17,9 +17,9 @@ public class CreateOrderHandler(IOrderRepository repository, IUnitOfWork unitOfW
         await repository.AddAsync(
             order, cancellationToken);
 
-        // Adding to cart starts reservation. Save the order and its outbox event together.
+        // Save the order and its workflow event together.
         await publisher.PublishAsync(
-            new OrderReservationRequested(order.CorrelationId, order.ProductId, order.Quantity),
+            new OrderCreated(order.CorrelationId, order.ProductId, order.Quantity),
             cancellationToken, commitChanges: false);
 
         await unitOfWork.SaveChangesAsync(

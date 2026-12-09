@@ -1,10 +1,10 @@
+using System.Linq.Expressions;
 using MassTransit;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.SharedContracts.Constants;
 using OrderFlow.SharedContracts.Events;
 using SagaOrchestrator.Persistence;
-﻿using MassTransit;
 
 namespace SagaOrchestrator.Sagas;
 
@@ -26,24 +26,7 @@ public class OrderState : SagaStateMachineInstance
 
     public string? InventoryRecoveryReason { get; set; }
 
-    public void StartInventoryOperation()
-    {
-        InventoryAttempts = 0;
-        InventoryRecoveryReason = null;
-        RecordInventoryAttempt();
-    }
 
-    public void RecordInventoryAttempt()
-    {
-        InventoryAttempts++;
-        InventoryDeadlineUtc = DateTime.UtcNow.AddSeconds(15);
-    }
-
-    public void ClearInventoryRecovery()
-    {
-        InventoryDeadlineUtc = null;
-        InventoryRecoveryReason = null;
-    }
 }
 
 public class OrderStateMap : SagaClassMap<OrderState>
@@ -89,7 +72,9 @@ public class OrderStateDefinition
                 100,
                 500,
                 1000,
-                2000));
+                2000,
+                5000,
+                10000));
 
         endpointConfigurator
             .UseEntityFrameworkOutbox<SagaOrchestratorDbContext>(
@@ -100,227 +85,181 @@ public class OrderStateDefinition
 public class OrderStateMachine : MassTransitStateMachine<OrderState>
 {
     private static readonly Uri InventoryQueue = new("queue:inventory");
-    private static readonly Uri PaymentSagaQueue = new($"queue:{Constants.Saga}");
-    private const int MaxInventoryAttempts = 3;
+    private static readonly Uri PaymentQueue = new($"queue:{Constants.Saga}");
 
-    public State AwaitingInventory { get; private set; } = null!;
-    public State AwaitingPaymentAuthorization { get; private set; } = null!;
-    public State AwaitingCheckoutSubmission { get; private set; } = null!;
-    public State ReadyForShipping { get; private set; } = null!;
     public State AwaitingPayment { get; private set; } = null!;
-    public State ReleasingInventory { get; private set; } = null!;
-    public State ReservationNeedsRecovery { get; private set; } = null!;
-    public State ReleaseNeedsRecovery { get; private set; } = null!;
+    public State StartingPayment { get; private set; } = null!;
+    public State StartingPaymentCancellation { get; private set; } = null!;
+    public State StartingInventory { get; private set; } = null!;
+    public State AwaitingInventory { get; private set; } = null!;
+    public State ReadyForShipping { get; private set; } = null!;
+    public State CapturingPayment { get; private set; } = null!;
+    public State CancellingAfterCapture { get; private set; } = null!;
+    public State Shipping { get; private set; } = null!;
+    public State ShippingFailed { get; private set; } = null!;
+    public State PaymentFailed { get; private set; } = null!;
+    public State ClosingFailedPayment { get; private set; } = null!;
+    public State CancellingInventory { get; private set; } = null!;
+    public State CancellingPayment { get; private set; } = null!;
+    public State CompletingInventory { get; private set; } = null!;
+    public State CompletingPayment { get; private set; } = null!;
 
-    public Event<OrderReservationRequested> OrderReservationRequested { get; private set; } = null!;
-    public Event<PaymentAuthorized> PaymentAuthorizationConfirmed { get; private set; } = null!;
-    public Event<OrderCheckoutSubmitted> OrderCheckoutSubmitted { get; private set; } = null!;
-    public Event<OrderSubmitted> OrderSubmitted { get; private set; } = null!;
-    public Event<InventoryReserved> InventoryReserved { get; private set; } = null!;
-    public Event<InventoryRejected> InventoryRejected { get; private set; } = null!;
-    public Event<OrderCancellationRequested> OrderCancellationRequested { get; private set; } = null!;
-    public Event<InventoryReleased> InventoryReleased { get; private set; } = null!;
-    public Event<InventoryDeadlineExpired> InventoryDeadlineExpired { get; private set; } = null!;
-    public Event<Fault<ReserveInventory>> ReserveInventoryFaulted { get; private set; } = null!;
-    public Event<Fault<ReleaseInventory>> ReleaseInventoryFaulted { get; private set; } = null!;
+    public Event<OrderCreated> Created { get; private set; } = null!;
+    public Event<PaymentAuthorized> Authorized { get; private set; } = null!;
+    public Event<PaymentAuthorizationFailed> AuthorizationFailed { get; private set; } = null!;
+    public Event<PaymentWorkflowReady> PaymentReady { get; private set; } = null!;
+    public Event<OrderProcessingRecorded> ProcessingRecorded { get; private set; } = null!;
+    public Event<InventoryReserved> Allocated { get; private set; } = null!;
+    public Event<ShippingApprovalRequested> ApproveShipping { get; private set; } = null!;
+    public Event<OrderPaymentCaptured> Captured { get; private set; } = null!;
+    public Event<OrderPaymentCaptureFailed> CaptureFailed { get; private set; } = null!;
+    public Event<ShippingSucceeded> Shipped { get; private set; } = null!;
+    public Event<ShippingFailed> ShipmentFailed { get; private set; } = null!;
+    public Event<OrderCancellationRequested> Cancel { get; private set; } = null!;
+    public Event<InventoryWorkflowClosed> InventoryClosed { get; private set; } = null!;
+    public Event<PaymentWorkflowClosed> PaymentClosed { get; private set; } = null!;
 
     public OrderStateMachine()
     {
         InstanceState(x => x.CurrentState);
+        Event(() => Created, x => x.CorrelateById(c => c.Message.CorrelationId));
+        Configure(() => Authorized, waitForCreation: true);
+        Configure(() => AuthorizationFailed, waitForCreation: true);
+        Configure(() => PaymentReady);
+        Configure(() => ProcessingRecorded);
+        Configure(() => Allocated);
+        Configure(() => ApproveShipping);
+        Configure(() => Captured);
+        Configure(() => CaptureFailed);
+        Configure(() => Shipped);
+        Configure(() => ShipmentFailed);
+        Configure(() => Cancel, waitForCreation: true);
+        Configure(() => InventoryClosed);
+        Configure(() => PaymentClosed);
 
-        Event(() => OrderReservationRequested, x =>
-            x.CorrelateById(context => context.Message.CorrelationId));
+        Initially(When(Created)
+            .Then(c =>
+            {
+                c.Saga.ProductId = c.Message.ProductId;
+                c.Saga.Quantity = c.Message.Quantity;
+                c.Saga.SubmittedAtUtc = DateTime.UtcNow;
+            })
+            .TransitionTo(AwaitingPayment));
 
-        Event(() => PaymentAuthorizationConfirmed, options =>
-        {
-            options.CorrelateById(context => context.Message.CorrelationId);
-            options.OnMissingInstance(missing => missing.Discard());
-        });
-
-        Event(() => OrderCheckoutSubmitted, x =>
-        {
-            x.CorrelateById(context => context.Message.CorrelationId);
-            x.OnMissingInstance(m => m.Discard());
-        });
-
-        Event(() => OrderSubmitted, x =>
-            x.CorrelateById(context => context.Message.CorrelationId));
-
-        Event(() => OrderCancellationRequested, x =>
-            x.CorrelateById(context => context.Message.CorrelationId));
-
-        Event(() => InventoryReserved, x =>
-        {
-            x.CorrelateById(context => context.Message.CorrelationId);
-            x.OnMissingInstance(m => m.Discard());
-        });
-
-        Event(() => InventoryRejected, x =>
-        {
-            x.CorrelateById(context => context.Message.CorrelationId);
-            x.OnMissingInstance(m => m.Discard());
-        });
-
-        Event(() => InventoryReleased, x =>
-        {
-            x.CorrelateById(context => context.Message.CorrelationId);
-            x.OnMissingInstance(m => m.Discard());
-        });
-
-        Event(() => InventoryDeadlineExpired, x =>
-        {
-            x.CorrelateById(context => context.Message.CorrelationId);
-            x.OnMissingInstance(m => m.Discard());
-        });
-
-        Event(() => ReserveInventoryFaulted, x =>
-        {
-            x.CorrelateById(context => context.Message.Message.CorrelationId);
-            x.OnMissingInstance(m => m.Discard());
-        });
-
-        Event(() => ReleaseInventoryFaulted, x =>
-        {
-            x.CorrelateById(context => context.Message.Message.CorrelationId);
-            x.OnMissingInstance(m => m.Discard());
-        });
-
-        Initially(
-            BeginReservation(OrderReservationRequested, message => (message.ProductId, message.Quantity)),
-            // Handle reservation requests already published by the previous submission flow.
-            BeginReservation(OrderSubmitted, message => (message.ProductId, message.Quantity)),
-            BeginRelease());
-
-        During(AwaitingInventory,
-            RetryInventory(ReservationNeedsRecovery, retry =>
-                retry.Send(InventoryQueue, context => Reserve(context.Saga))),
-            When(ReserveInventoryFaulted)
-                .Then(context => context.Saga.InventoryRecoveryReason = "ReserveInventory faulted."));
-
-        During(AwaitingInventory, ReservationNeedsRecovery,
-            Ignore(OrderSubmitted),
-            Ignore(OrderReservationRequested),
-            Ignore(ReleaseInventoryFaulted),
-            When(InventoryReserved)
-                .Then(context => context.Saga.ClearInventoryRecovery())
-                // Checkout becomes available after inventory confirms the reservation.
-                .Publish(context => new OrderReadyForPayment(context.Saga.CorrelationId))
-                .TransitionTo(AwaitingPayment),
-            When(InventoryRejected)
-                .Publish(context => new OrderFailed(
-                    context.Saga.CorrelationId, context.Message.Reason))
-                .Finalize(),
-            BeginRelease());
-
-        // Either submission or authorization can arrive first.
         During(AwaitingPayment,
-            When(OrderCheckoutSubmitted)
-                .Then(context => context.Saga.SubmittedAtUtc = DateTime.UtcNow)
-                .Send(PaymentSagaQueue, context => new AuthorizePayment(context.Saga.CorrelationId))
-                .TransitionTo(AwaitingPaymentAuthorization),
-            When(PaymentAuthorizationConfirmed)
-                .TransitionTo(AwaitingCheckoutSubmission));
-
-        During(AwaitingCheckoutSubmission,
-            Ignore(PaymentAuthorizationConfirmed),
-            When(OrderCheckoutSubmitted)
-                .Then(context => context.Saga.SubmittedAtUtc = DateTime.UtcNow)
-                .TransitionTo(ReadyForShipping));
-
-        During(AwaitingPaymentAuthorization,
-            Ignore(OrderCheckoutSubmitted),
-            When(PaymentAuthorizationConfirmed)
-                .TransitionTo(ReadyForShipping));
-
-        During(ReadyForShipping,
-            Ignore(OrderCheckoutSubmitted),
-            Ignore(PaymentAuthorizationConfirmed));
-
-        foreach (var paymentState in new[] { AwaitingPayment, AwaitingCheckoutSubmission, AwaitingPaymentAuthorization, ReadyForShipping })
-        {
-            During(paymentState,
-                Ignore(OrderSubmitted),
-                Ignore(OrderReservationRequested),
-                Ignore(InventoryReserved),
-                Ignore(InventoryRejected),
-                Ignore(InventoryDeadlineExpired),
-                Ignore(ReserveInventoryFaulted),
-                Ignore(ReleaseInventoryFaulted),
-                BeginRelease());
-        }
-
-        During(ReleasingInventory,
-            RetryInventory(ReleaseNeedsRecovery, retry =>
-                retry.Send(InventoryQueue, context => new ReleaseInventory(context.Saga.CorrelationId))),
-            When(ReleaseInventoryFaulted)
-                .Then(context => context.Saga.InventoryRecoveryReason = "ReleaseInventory faulted."));
-
-        During(ReleasingInventory, ReleaseNeedsRecovery,
-            Ignore(OrderSubmitted),
-            Ignore(OrderReservationRequested),
-            Ignore(PaymentAuthorizationConfirmed),
-            Ignore(OrderCancellationRequested),
-            Ignore(OrderCheckoutSubmitted),
-            Ignore(InventoryReserved),
-            Ignore(InventoryRejected),
-            Ignore(ReserveInventoryFaulted),
-            When(InventoryReleased)
-                .Publish(context => new OrderCancelled(
-                    context.Saga.CorrelationId))
+            When(Authorized)
+                .Send(PaymentQueue, c => new PaymentWorkflowStarted(c.Message))
+                .TransitionTo(StartingPayment),
+            When(AuthorizationFailed)
+                .TransitionTo(PaymentFailed)
+                .Publish(c => new OrderFailed(c.Saga.CorrelationId, c.Message.Reason))
+                .Finalize(),
+            When(Cancel)
+                .Publish(c => new OrderCancelled(c.Saga.CorrelationId))
                 .Finalize());
 
-        During(ReservationNeedsRecovery,
-            Ignore(InventoryDeadlineExpired),
-            Ignore(ReserveInventoryFaulted));
+        During(StartingPayment,
+            When(PaymentReady)
+                .Publish(c => new OrderProcessingStarted(c.Saga.CorrelationId))
+                .TransitionTo(StartingInventory),
+            When(Cancel).TransitionTo(StartingPaymentCancellation));
 
-        During(ReleaseNeedsRecovery,
-            Ignore(InventoryDeadlineExpired),
-            Ignore(ReleaseInventoryFaulted));
+        During(StartingPaymentCancellation, When(PaymentReady)
+            .Send(PaymentQueue, c => new ClosePaymentWorkflow(c.Saga.CorrelationId, true))
+            .TransitionTo(CancellingPayment));
 
+        During(StartingInventory,
+            When(ProcessingRecorded)
+                .Send(InventoryQueue, c => new StartInventoryWorkflow(c.Saga.CorrelationId, c.Saga.ProductId, c.Saga.Quantity))
+                .TransitionTo(AwaitingInventory),
+            When(Cancel)
+                .Send(PaymentQueue, c => new ClosePaymentWorkflow(c.Saga.CorrelationId, true))
+                .TransitionTo(CancellingPayment));
+
+        During(AwaitingInventory, When(Allocated).TransitionTo(ReadyForShipping));
+
+        During(ReadyForShipping, When(ApproveShipping)
+            .Send(PaymentQueue, c => new PaymentCaptureRequested(c.Saga.CorrelationId))
+            .TransitionTo(CapturingPayment));
+
+        During(CapturingPayment,
+            When(Captured)
+                .Publish(c => new OrderShippingStarted(c.Saga.CorrelationId))
+                .TransitionTo(Shipping),
+            When(CaptureFailed)
+                .Send(InventoryQueue, c => new CloseInventoryWorkflow(c.Saga.CorrelationId, true))
+                .TransitionTo(PaymentFailed),
+            When(Cancel).TransitionTo(CancellingAfterCapture));
+
+        During(CancellingAfterCapture,
+            When(Captured)
+                .Send(InventoryQueue, c => new CloseInventoryWorkflow(c.Saga.CorrelationId, true))
+                .TransitionTo(CancellingInventory),
+            When(CaptureFailed)
+                .Send(InventoryQueue, c => new CloseInventoryWorkflow(c.Saga.CorrelationId, true))
+                .TransitionTo(CancellingInventory));
+
+        During(Shipping,
+            When(ShipmentFailed)
+                .Publish(c => new OrderShippingFailed(c.Saga.CorrelationId))
+                .TransitionTo(ShippingFailed),
+            When(Shipped)
+                .Send(InventoryQueue, c => new CloseInventoryWorkflow(c.Saga.CorrelationId, false))
+                .TransitionTo(CompletingInventory));
+
+        During(ShippingFailed, When(ApproveShipping)
+            .Publish(c => new OrderShippingStarted(c.Saga.CorrelationId))
+            .TransitionTo(Shipping));
+
+        During(AwaitingInventory, ReadyForShipping, Shipping, ShippingFailed,
+            When(Cancel)
+                .Send(InventoryQueue, c => new CloseInventoryWorkflow(c.Saga.CorrelationId, true))
+                .TransitionTo(CancellingInventory));
+
+        During(CancellingInventory, When(InventoryClosed)
+            .Send(PaymentQueue, c => new ClosePaymentWorkflow(c.Saga.CorrelationId, true))
+            .TransitionTo(CancellingPayment));
+
+        During(CancellingPayment, When(PaymentClosed)
+            .Publish(c => new OrderCancelled(c.Saga.CorrelationId))
+            .Finalize());
+
+        During(PaymentFailed,
+            When(InventoryClosed)
+                .Send(PaymentQueue, c => new ClosePaymentWorkflow(c.Saga.CorrelationId, true))
+                .TransitionTo(ClosingFailedPayment));
+
+        During(ClosingFailedPayment,
+            When(PaymentClosed)
+                .Publish(c => new OrderFailed(c.Saga.CorrelationId, "Payment capture failed."))
+                .Finalize());
+
+        During(CompletingInventory, When(InventoryClosed)
+            .Send(PaymentQueue, c => new ClosePaymentWorkflow(c.Saga.CorrelationId, false))
+            .TransitionTo(CompletingPayment));
+
+        During(CompletingPayment, When(PaymentClosed)
+            .Publish(c => new OrderCompleted(c.Saga.CorrelationId))
+            .Finalize());
+
+        OnUnhandledEvent(c => c.Ignore());
         SetCompletedWhenFinalized();
     }
 
-    private EventActivityBinder<OrderState, T> BeginReservation<T>(Event<T> reservationRequested, Func<T, (Guid ProductId, int Quantity)> getItems) where T : class
+    private void Configure<T>(Expression<Func<Event<T>>> message, bool waitForCreation = false) where T : class, IEvent
     {
-        return When(reservationRequested)
-            .Then(context =>
+        Event(message, x =>
+        {
+            x.CorrelateById(c => c.Message.CorrelationId);
+            if (waitForCreation)
             {
-                var (productId, quantity) = getItems(context.Message);
-                context.Saga.ProductId = productId;
-                context.Saga.Quantity = quantity;
-                context.Saga.SubmittedAtUtc = DateTime.UtcNow;
-                context.Saga.StartInventoryOperation();
-            })
-            .Publish(context => new OrderProcessingStarted(context.Saga.CorrelationId))
-            .Send(InventoryQueue, context => Reserve(context.Saga))
-            .TransitionTo(AwaitingInventory);
+                // The Orders outbox may still be delivering OrderCreated.
+                x.OnMissingInstance(m => m.Fault());
+            }
+            else
+            {
+                x.OnMissingInstance(m => m.Discard());
+            }
+        });
     }
-
-    private EventActivityBinder<OrderState, OrderCancellationRequested> BeginRelease()
-    {
-        return When(OrderCancellationRequested)
-            .Then(context => context.Saga.StartInventoryOperation())
-            .Send(InventoryQueue, context => new ReleaseInventory(
-                context.Saga.CorrelationId))
-            .TransitionTo(ReleasingInventory);
-    }
-
-    private EventActivityBinder<OrderState, InventoryDeadlineExpired> RetryInventory(State recoveryState, Func<EventActivityBinder<OrderState, InventoryDeadlineExpired>, EventActivityBinder<OrderState, InventoryDeadlineExpired>> sendRetry)
-    {
-        return When(InventoryDeadlineExpired, context =>
-                context.Saga.InventoryDeadlineUtc == context.Message.DeadlineUtc &&
-                context.Saga.InventoryAttempts == context.Message.Attempt)
-            .IfElse(context => context.Saga.InventoryAttempts < MaxInventoryAttempts,
-                retry => sendRetry(retry.Then(context => context.Saga.RecordInventoryAttempt())),
-                exhausted => exhausted
-                    .Then(context =>
-                    {
-                        context.Saga.InventoryDeadlineUtc = null;
-                        context.Saga.InventoryRecoveryReason ??= "No inventory reply before the final deadline.";
-                    })
-                    .TransitionTo(recoveryState));
-    }
-
-    private static ReserveInventory Reserve(OrderState state) =>
-        new(state.CorrelationId, state.ProductId, state.Quantity);
 }

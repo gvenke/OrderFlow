@@ -14,7 +14,6 @@ namespace OrderFlow.Payments.Controllers;
 [Route("api/v1/payments")]
 public class PaymentsController(
     RecordPaymentHandler handler,
-    GetPaymentByOrderIdHandler getPayment,
     GetPaymentByIdHandler getPaymentById,
     UpdatePaymentHandler updatePayment) : ControllerBase
 {
@@ -26,14 +25,6 @@ public class PaymentsController(
 
         return Ok(payment);
     }
-
-    //[HttpGet("orders/{orderId:guid}")]
-    //public async Task<ActionResult<RecordPaymentResponse>> GetByOrderId(Guid orderId, CancellationToken cancellationToken)
-    //{
-    //    var payment = await getPayment.HandleAsync(
-    //        new GetPaymentByOrderIdQuery(orderId), cancellationToken);
-    //    return Ok(payment);
-    //}
 
     [HttpPut("{paymentId:guid}")]
     public async Task<IActionResult> Update(Guid paymentId, [FromBody] UpdatePaymentRequest request, CancellationToken cancellationToken)
@@ -52,8 +43,14 @@ public class PaymentsController(
     }
 
     [HttpPost("authorize/{provider}")]
-    public async Task<IActionResult> Authorize(string provider, [FromBody] JsonElement request, CancellationToken cancellationToken, [FromServices] IPaymentAuthorizationConsumer consumer, [FromServices] IIntegrationEventPublisher publisher)
+    public async Task<IActionResult> Authorize(string provider, [FromBody] JsonElement request, CancellationToken cancellationToken, [FromServices] IPaymentAuthorizationConsumer consumer, [FromServices] IIntegrationEventPublisher publisher, [FromServices] IConfiguration configuration)
     {
+        //if (!string.Equals(provider, "mock", StringComparison.OrdinalIgnoreCase) ||
+        //    !configuration.GetValue<bool>("Payments:EnableMockProvider"))
+        //{
+        //    return NotFound();
+        //}
+
         await PaymentHelper.SendAuthorizationNotificationAsync(consumer, publisher, request, cancellationToken);
         return Accepted();
     }

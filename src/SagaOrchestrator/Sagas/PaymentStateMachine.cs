@@ -55,58 +55,64 @@ public class PaymentStateMap : SagaClassMap<PaymentState>
 
 public class PaymentStateMachine : MassTransitStateMachine<PaymentState>
 {
-    public State AwaitingAuthorization { get; private set; } = null!;
-    public State ApplyingAuthorization { get; private set; } = null!;
-    public State Authorized { get; private set; } = null!;
-    public State AuthorizationFailed { get; private set; } = null!;
+    private static readonly Uri PaymentsQueue = new($"queue:{OrderFlow.SharedContracts.Constants.Constants.Payments}");
 
-    public Event<AuthorizePayment> AuthorizationRequested { get; private set; } = null!;
-    public Event<PaymentAuthorized> AuthorizationConfirmed { get; private set; } = null!;
-    public Event<PaymentAuthorizationFailed> AuthorizationRejected { get; private set; } = null!;
+    public State Authorized { get; private set; } = null!;
+    public State Capturing { get; private set; } = null!;
+    public State PaymentCapture { get; private set; } = null!;
+    public State CaptureFailed { get; private set; } = null!;
+    public State Settling { get; private set; } = null!;
+
+    public Event<PaymentWorkflowStarted> Start { get; private set; } = null!;
+    public Event<PaymentCaptureRequested> Capture { get; private set; } = null!;
+    public Event<PaymentCaptured> Captured { get; private set; } = null!;
+    public Event<PaymentCaptureFailed> CaptureRejected { get; private set; } = null!;
+    public Event<ClosePaymentWorkflow> Close { get; private set; } = null!;
+    public Event<PaymentSettled> Settled { get; private set; } = null!;
 
     public PaymentStateMachine()
     {
-        InstanceState(state => state.CurrentState);
-        Event(() => AuthorizationRequested, options => options.CorrelateById(context => context.Message.CorrelationId));
-        Event(() => AuthorizationConfirmed, options => options.CorrelateById(context => context.Message.CorrelationId));
-        Event(() => AuthorizationRejected, options => options.CorrelateById(context => context.Message.CorrelationId));
+        InstanceState(x => x.CurrentState);
+        Event(() => Start, x => x.CorrelateById(c => c.Message.CorrelationId));
+        Event(() => Capture, x => x.CorrelateById(c => c.Message.CorrelationId));
+        Event(() => Captured, x => x.CorrelateById(c => c.Message.CorrelationId));
+        Event(() => CaptureRejected, x => x.CorrelateById(c => c.Message.CorrelationId));
+        Event(() => Close, x => x.CorrelateById(c => c.Message.CorrelationId));
+        Event(() => Settled, x => x.CorrelateById(c => c.Message.CorrelationId));
 
-        Initially(
-            When(AuthorizationRequested)
-                .Then(context => context.Saga.EnsureOrderCorrelation(context.Message.CorrelationId))
-                .TransitionTo(AwaitingAuthorization),
-            ConfirmAuthorization(),
-            RejectAuthorization());
+        Initially(When(Start)
+            .Then(c => c.Saga.RecordAuthorization(c.Message.Authorization))
+            .Publish(c => new PaymentWorkflowReady(c.Saga.CorrelationId))
+            .TransitionTo(Authorized));
 
-        // ApplyingAuthorization is the state used by the previous payment-row workflow.
-        During(AwaitingAuthorization, ApplyingAuthorization,
-            Ignore(AuthorizationRequested),
-            ConfirmAuthorization(),
-            RejectAuthorization());
+        During(Authorized, When(Capture)
+            .Send(PaymentsQueue, c => new CaptureAuthorizedPayment(
+                c.Saga.CorrelationId, c.Saga.ProviderPaymentId!, c.Saga.AuthorizedAmount!.Value, c.Saga.CaptureBefore!.Value))
+            .TransitionTo(Capturing));
 
-        During(AuthorizationFailed,
-            Ignore(AuthorizationRequested),
-            When(AuthorizationRejected)
-                .Then(context => context.Saga.RecordAuthorizationFailure(context.Message)),
-            ConfirmAuthorization());
+        During(Capturing,
+            When(Captured)
+                .Then(c => c.Saga.PaymentId = c.Message.PaymentId)
+                .Publish(c => new OrderPaymentCaptured(c.Saga.CorrelationId))
+                .TransitionTo(PaymentCapture),
+            When(CaptureRejected)
+                .Publish(c => new OrderPaymentCaptureFailed(c.Saga.CorrelationId, c.Message.Reason))
+                .TransitionTo(CaptureFailed));
 
-        During(Authorized,
-            Ignore(AuthorizationRequested),
-            Ignore(AuthorizationConfirmed),
-            Ignore(AuthorizationRejected));
-    }
+        During(Authorized, PaymentCapture, CaptureFailed,
+            When(Close, c => c.Message.Cancel)
+                .Send(PaymentsQueue, c => new SettleCancelledPayment(c.Saga.CorrelationId, c.Saga.ProviderPaymentId!))
+                .TransitionTo(Settling));
 
-    private EventActivityBinder<PaymentState, PaymentAuthorized> ConfirmAuthorization()
-    {
-        return When(AuthorizationConfirmed)
-            .Then(context => context.Saga.RecordAuthorization(context.Message))
-            .TransitionTo(Authorized);
-    }
+        During(PaymentCapture, When(Close, c => !c.Message.Cancel)
+            .Publish(c => new PaymentWorkflowClosed(c.Saga.CorrelationId))
+            .Finalize());
 
-    private EventActivityBinder<PaymentState, PaymentAuthorizationFailed> RejectAuthorization()
-    {
-        return When(AuthorizationRejected)
-            .Then(context => context.Saga.RecordAuthorizationFailure(context.Message))
-            .TransitionTo(AuthorizationFailed);
+        During(Settling, When(Settled)
+            .Publish(c => new PaymentWorkflowClosed(c.Saga.CorrelationId))
+            .Finalize());
+
+        OnUnhandledEvent(c => c.Ignore());
+        SetCompletedWhenFinalized();
     }
 }

@@ -1,32 +1,43 @@
-﻿using MassTransit;
+using OrderFlow.Domain.Orders;
+using MassTransit;
 using OrderFlow.Application.Services;
 using OrderFlow.SharedContracts.Events;
-using OrderFlow.Domain.Orders;
 
 namespace OrderFlow.Infrastructure.Messaging.Consumers;
 
 public class OrderStatusConsumer(OrderEventService service) :
     IConsumer<OrderProcessingStarted>,
-    IConsumer<OrderReadyForPayment>,
     IConsumer<OrderCompleted>,
+    IConsumer<OrderShippingStarted>,
+    IConsumer<OrderQuantityUpdateRequested>,
+    IConsumer<OrderShippingFailed>,
     IConsumer<OrderFailed>,
     IConsumer<OrderCancelled>
 {
-    public Task Consume(ConsumeContext<OrderProcessingStarted> context)
+    public async Task Consume(ConsumeContext<OrderProcessingStarted> context)
     {
-        return service.ApplyAsync(
+        await service.ApplyAsync(
             context.Message.CorrelationId,
             order => order.StartProcessing(),
             context.CancellationToken);
+
+        await context.Publish(new OrderProcessingRecorded(context.Message.CorrelationId), context.CancellationToken);
     }
 
-    public Task Consume(ConsumeContext<OrderReadyForPayment> context)
+    public Task Consume(ConsumeContext<OrderQuantityUpdateRequested> context)
     {
-        return service.ApplyAsync(
-            context.Message.CorrelationId,
-            order => order.MarkAwaitingPayment(),
-            context.CancellationToken);
+        return service.ApplyAsync(context.Message.CorrelationId, order =>
+        {
+            if (order.Status == OrderStatus.Draft)
+                order.UpdateQuantity(context.Message.Quantity);
+        }, context.CancellationToken);
     }
+
+    public Task Consume(ConsumeContext<OrderShippingStarted> context) =>
+        service.ApplyAsync(context.Message.CorrelationId, order => order.StartShipping(), context.CancellationToken);
+
+    public Task Consume(ConsumeContext<OrderShippingFailed> context) =>
+        service.ApplyAsync(context.Message.CorrelationId, order => order.FailShipping(), context.CancellationToken);
 
     public Task Consume(ConsumeContext<OrderCompleted> context)
     {
@@ -40,15 +51,7 @@ public class OrderStatusConsumer(OrderEventService service) :
     {
         return service.ApplyAsync(
             context.Message.CorrelationId,
-            order =>
-            {
-                // At this stage, OrderFailed means Inventory rejected the reservation.
-                // If cancellation raced with rejection, there is no stock to release.
-                if (order.Status == OrderStatus.Cancelling)
-                    order.MarkCancelled();
-                else if (order.Status != OrderStatus.Cancelled)
-                    order.Fail();
-            },
+            order => order.Fail(),
             context.CancellationToken);
     }
 

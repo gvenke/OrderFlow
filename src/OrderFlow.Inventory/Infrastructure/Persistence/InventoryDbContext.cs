@@ -1,3 +1,4 @@
+using OrderFlow.Inventory.Infrastructure.Messaging;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using OrderFlow.SharedInfrastructure;
 using MassTransit;
@@ -39,6 +40,15 @@ public class InventoryDbContext(
             entity.Property(x => x.CorrelationId).ValueGeneratedNever();
             entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
             entity.Property(x => x.RejectionReason).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<InventoryState>(entity =>
+        {
+            entity.ToTable("InventorySagaStates");
+            entity.HasKey(x => x.CorrelationId);
+            entity.Property(x => x.CorrelationId).ValueGeneratedNever();
+            entity.Property(x => x.CurrentState).HasMaxLength(64);
+            entity.HasIndex(x => new { x.ProductId, x.CurrentState });
         });
 
         modelBuilder.AddInboxStateEntity();

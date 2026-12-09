@@ -1,4 +1,5 @@
-﻿using MassTransit;
+using MassTransit;
+using OrderFlow.Inventory.Infrastructure.Messaging;
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.SharedContracts.Events;
 using OrderFlow.Inventory.Domain;
@@ -8,7 +9,9 @@ namespace OrderFlow.Inventory.Infrastructure.Messaging.Consumers;
 
 public class InventoryConsumer(InventoryDbContext db) :
     IConsumer<ReserveInventory>,
-    IConsumer<ReleaseInventory>
+    IConsumer<ReleaseInventory>,
+    IConsumer<InventoryStockUpdated>,
+    IConsumer<CommitInventory>
 {
     public async Task Consume(ConsumeContext<ReserveInventory> context)
     {
@@ -29,20 +32,18 @@ public class InventoryConsumer(InventoryDbContext db) :
             await db.SaveChangesAsync(cancellationToken);
         }
 
+        else if (reservation.Status == ReservationStatus.Rejected)
+        {
+            reservation.RecordRetry(await TryReserveAsync(message, cancellationToken));
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
         if (reservation.Status == ReservationStatus.Reserved)
         {
             await context.Publish(
-                new InventoryReserved(message.CorrelationId), cancellationToken);
+                new InventoryAllocationSucceeded(message.CorrelationId), cancellationToken);
             return;
         }
-
-        var rejectionReason = reservation.Status == ReservationStatus.Released
-            ? "The inventory reservation has been released."
-            : reservation.RejectionReason!;
-
-        await context.Publish(
-            new InventoryRejected(message.CorrelationId, rejectionReason),
-            cancellationToken);
     }
 
     public async Task Consume(ConsumeContext<ReleaseInventory> context)
@@ -66,6 +67,7 @@ public class InventoryConsumer(InventoryDbContext db) :
                     x => x.ProductId == reservation.ProductId, cancellationToken);
 
                 stock.Return(reservation.Quantity);
+                await context.Publish(new InventoryStockUpdated(stock.ProductId), cancellationToken);
             }
 
             reservation.Release();
@@ -73,6 +75,31 @@ public class InventoryConsumer(InventoryDbContext db) :
 
         await db.SaveChangesAsync(cancellationToken);
         await context.Publish(new InventoryReleased(correlationId), cancellationToken);
+    }
+
+    public async Task Consume(ConsumeContext<CommitInventory> context)
+    {
+        var correlationId = context.Message.CorrelationId;
+        var token = context.CancellationToken;
+        var reservation = await db.Reservations.SingleAsync(x => x.CorrelationId == correlationId, token);
+        reservation.Commit();
+        if (reservation.Status != ReservationStatus.Committed)
+            throw new InvalidOperationException("Only allocated inventory can be committed.");
+
+        await db.SaveChangesAsync(token);
+        await context.Publish(new InventoryCommitted(correlationId), token);
+    }
+
+    public async Task Consume(ConsumeContext<InventoryStockUpdated> context)
+    {
+        var waiting = await db.Set<InventoryState>()
+            .Where(state => state.ProductId == context.Message.ProductId &&
+                state.CurrentState == nameof(InventoryStateMachine.AwaitingInventory))
+            .Select(state => state.CorrelationId)
+            .ToListAsync(context.CancellationToken);
+
+        foreach (var correlationId in waiting)
+            await context.Publish(new RetryInventoryAllocation(correlationId), context.CancellationToken);
     }
 
     private async Task<string?> TryReserveAsync(ReserveInventory command, CancellationToken cancellationToken)

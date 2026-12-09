@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using OrderFlow.SharedInfrastructure.ExceptionHandling;
 
@@ -38,7 +38,7 @@ public class Order
         {
             ProductId = productId,
             Quantity = quantity,
-            Status = OrderStatus.Pending,
+            Status = OrderStatus.AwaitingPayment,
             CreatedAtUtc = DateTime.UtcNow
         };
     }
@@ -61,24 +61,13 @@ public class Order
         Quantity = quantity;
     }
 
-    public bool Submit()
-    {
-        if (Status == OrderStatus.Submitted)
-            return false;
-        if (Status != OrderStatus.AwaitingPayment)
-            throw new BusinessRuleException("Inventory must be reserved before submitting the order.");
-
-        Status = OrderStatus.Submitted;
-        return true;
-    }
-
     public void StartProcessing()
     {
         if (Status == OrderStatus.Draft)
             throw new BusinessRuleException("Only orders with a reservation request can be processed.");
 
         // A late or duplicate message must not overwrite a newer status.
-        if (Status == OrderStatus.Pending)
+        if (Status is OrderStatus.Pending or OrderStatus.AwaitingPayment)
             Status = OrderStatus.Processing;
     }
 
@@ -88,12 +77,24 @@ public class Order
             Status = OrderStatus.AwaitingPayment;
     }
 
+    public void StartShipping()
+    {
+        if (Status is OrderStatus.Processing or OrderStatus.ShippingFailed)
+            Status = OrderStatus.Shipping;
+    }
+
+    public void FailShipping()
+    {
+        if (Status == OrderStatus.Shipping)
+            Status = OrderStatus.ShippingFailed;
+    }
+
     public void Complete()
     {
         if (Status == OrderStatus.Completed)
             return;
 
-        if (Status is not (OrderStatus.Processing or OrderStatus.AwaitingPayment))
+        if (Status is not (OrderStatus.Processing or OrderStatus.AwaitingPayment or OrderStatus.Shipping or OrderStatus.ShippingFailed))
             throw new BusinessRuleException(
                 "Only processing orders can be completed.");
 
@@ -133,10 +134,10 @@ public class Order
         if (Status == OrderStatus.Cancelled)
             return;
 
-        if (Status != OrderStatus.Cancelling)
+        if (Status is OrderStatus.Completed or OrderStatus.Failed)
         {
             throw new BusinessRuleException(
-                "Only cancelling orders can be marked as cancelled.");
+                "A finalized order cannot be cancelled.");
         }
 
         Status = OrderStatus.Cancelled;
@@ -154,5 +155,7 @@ public enum OrderStatus
     Cancelled,
     Draft,
     AwaitingPayment,
-    Submitted
+    Submitted,
+    Shipping,
+    ShippingFailed
 }

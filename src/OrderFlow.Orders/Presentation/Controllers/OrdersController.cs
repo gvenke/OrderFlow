@@ -1,4 +1,7 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using OrderFlow.Domain.Orders;
+using OrderFlow.SharedContracts.Events;
+using OrderFlow.SharedInfrastructure.Messaging;
+using Microsoft.AspNetCore.Mvc;
 using OrderFlow.Application.Services;
 using OrderFlow.Application.CQRS;
 using OrderFlow.SharedContracts.Requests;
@@ -8,7 +11,7 @@ namespace OrderFlow.Orders.Presentation.Controllers;
 
 [ApiController]
 [Route("api/v1/orders")]
-public class OrdersController(CreateOrderHandler createOrder, OrderService service) : ControllerBase
+public class OrdersController(CreateOrderHandler createOrder, OrderService service, IIntegrationEventPublisher publisher) : ControllerBase
 {
     [HttpPost]
     public async Task<ActionResult<CreateOrderResponse>> Create([FromBody] CreateOrderRequest request, CancellationToken cancellationToken)
@@ -57,39 +60,53 @@ public class OrdersController(CreateOrderHandler createOrder, OrderService servi
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
-        var deleted = await service.CancelAsync(
-            id, cancellationToken);
-
-        return NoContent();
+        return await RequestAsync(id, correlationId => new OrderCancellationRequested(correlationId), cancellationToken);
     }
 
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateOrderRequest request, CancellationToken cancellationToken)
     {
-        var updated = await service.UpdateAsync(
-            id,
-            request.Quantity,
-            cancellationToken);
+        if (request.Quantity <= 0)
+            return BadRequest("Quantity must be positive.");
 
-        return updated
-            ? NoContent()
-            : NotFound();
-    }
-
-    [HttpPut("{id:int}/submit")]
-    public async Task<ActionResult<SubmitOrderResponse>> Submit(int id, CancellationToken cancellationToken)
-    {
-
-        var response = await service.SubmitAsync(
-            id, cancellationToken);
-
-        if (response is null)
+        var order = await service.FindWorkflowAsync(id, cancellationToken);
+        if (order is null)
             return NotFound();
 
-        return AcceptedAtAction(
-            nameof(GetById),
-            new { id = response.Id },
-            response);
+        if (order.Value.Status != OrderStatus.Draft)
+            return Conflict("Only draft orders can be updated.");
 
+        await publisher.PublishAsync(new OrderQuantityUpdateRequested(order.Value.CorrelationId, request.Quantity),
+            cancellationToken, commitChanges: true);
+        return Accepted();
+    }
+
+    [HttpPost("{id:int}/shipping/approve")]
+    public Task<IActionResult> ApproveShipping(int id, CancellationToken cancellationToken)
+    {
+        return RequestAsync(id, correlationId => new ShippingApprovalRequested(correlationId), cancellationToken);
+    }
+
+    [HttpPost("{id:int}/shipping/complete")]
+    public Task<IActionResult> CompleteShipping(int id, CancellationToken cancellationToken)
+    {
+        return RequestAsync(id, correlationId => new ShippingSucceeded(correlationId), cancellationToken);
+    }
+
+    [HttpPost("{id:int}/shipping/fail")]
+    public Task<IActionResult> FailShipping(int id, CancellationToken cancellationToken)
+    {
+        return RequestAsync(id, correlationId => new ShippingFailed(correlationId), cancellationToken);
+    }
+
+    private async Task<IActionResult> RequestAsync<T>(int id, Func<Guid, T> message, CancellationToken cancellationToken) where T : class, IEvent
+    {
+        var order = await service.FindWorkflowAsync(id, cancellationToken);
+        if (order is null)
+            return NotFound();
+
+        if (order.Value.Status is not (OrderStatus.Cancelled or OrderStatus.Completed or OrderStatus.Failed))
+            await publisher.PublishAsync(message(order.Value.CorrelationId), cancellationToken, commitChanges: true);
+        return Accepted();
     }
 }

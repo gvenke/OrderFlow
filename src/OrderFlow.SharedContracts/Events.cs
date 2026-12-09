@@ -64,3 +64,32 @@ public record PaymentAuthorizationFailed(Guid CorrelationId, string Reason) : IE
 public record PaymentCaptured(Guid CorrelationId, Guid PaymentId) : IEvent;
 
 public record PaymentCaptureFailed(Guid CorrelationId, Guid PaymentId, string Reason) : IEvent;
+public record OrderCreated(Guid CorrelationId, Guid ProductId, int Quantity) : IEvent;
+public record ShippingApprovalRequested(Guid CorrelationId) : IEvent;
+public record ShippingSucceeded(Guid CorrelationId) : IEvent;
+public record ShippingFailed(Guid CorrelationId) : IEvent;
+public record OrderShippingStarted(Guid CorrelationId) : IEvent;
+public record PaymentWorkflowStarted(PaymentAuthorized Authorization) : IEvent
+{
+    public Guid CorrelationId => Authorization.CorrelationId;
+}
+public record PaymentWorkflowReady(Guid CorrelationId) : IEvent;
+public record CaptureAuthorizedPayment(Guid CorrelationId, string ProviderPaymentId, decimal Amount, DateTimeOffset CaptureBefore) : IEvent;
+public record PaymentCaptureRequested(Guid CorrelationId) : IEvent;
+public record ClosePaymentWorkflow(Guid CorrelationId, bool Cancel) : IEvent;
+public record SettleCancelledPayment(Guid CorrelationId, string ProviderPaymentId) : IEvent;
+public record PaymentSettled(Guid CorrelationId) : IEvent;
+public record PaymentWorkflowClosed(Guid CorrelationId) : IEvent;
+public record InventoryStockUpdated(Guid ProductId);
+public record RetryInventoryAllocation(Guid CorrelationId) : IEvent;
+public record CloseInventoryWorkflow(Guid CorrelationId, bool Release) : IEvent;
+public record InventoryWorkflowClosed(Guid CorrelationId) : IEvent;
+public record OrderShippingFailed(Guid CorrelationId) : IEvent;
+public record StartInventoryWorkflow(Guid CorrelationId, Guid ProductId, int Quantity) : IEvent;
+public record InventoryAllocationSucceeded(Guid CorrelationId) : IEvent;
+public record OrderPaymentCaptured(Guid CorrelationId) : IEvent;
+public record OrderPaymentCaptureFailed(Guid CorrelationId, string Reason) : IEvent;
+public record OrderProcessingRecorded(Guid CorrelationId) : IEvent;
+public record CommitInventory(Guid CorrelationId) : IEvent;
+public record InventoryCommitted(Guid CorrelationId) : IEvent;
+public record OrderQuantityUpdateRequested(Guid CorrelationId, int Quantity) : IEvent;

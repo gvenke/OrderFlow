@@ -1,3 +1,6 @@
+using OrderFlow.Payments.Infrastructure.PaymentProviders;
+using OrderFlow.Payments.Abstractions;
+using OrderFlow.SharedContracts.Constants;
 using MassTransit;
 using OrderFlow.Payments.Infrastructure.Persistence;
 using OrderFlow.SharedInfrastructure.Messaging;
@@ -10,8 +13,13 @@ public static class StartupExtensions
     {
         services.AddScoped<IIntegrationEventPublisher, MassTransitEventPublisher>();
 
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<IPaymentAuthorizationConsumer, MockPaymentAuthorizationConsumer>();
+
         services.AddMassTransit(bus =>
         {
+            bus.AddConsumer<PaymentLifecycleConsumer>();
+
             bus.AddEntityFrameworkOutbox<PaymentsDbContext>(outbox =>
             {
                 outbox.UseSqlServer(false);
@@ -30,6 +38,13 @@ public static class StartupExtensions
                 {
                     connection.Username(username);
                     connection.Password(password);
+                });
+
+                rabbit.ReceiveEndpoint(Constants.Payments, endpoint =>
+                {
+                    endpoint.UseMessageRetry(retry => retry.Intervals(100, 500, 1000, 2000));
+                    endpoint.UseEntityFrameworkOutbox<PaymentsDbContext>(context);
+                    endpoint.ConfigureConsumer<PaymentLifecycleConsumer>(context);
                 });
             });
         });

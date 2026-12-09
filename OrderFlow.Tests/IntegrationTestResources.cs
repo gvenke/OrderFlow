@@ -67,16 +67,17 @@ internal class IntegrationTestResources : IDisposable
         }
     }
 
-    public async Task PublishPaymentAuthorizedAsync(PaymentAuthorized message)
+    public async Task PublishAsync<T>(T message) where T : class
     {
-        var messageType = "urn:message:OrderFlow.SharedContracts.Events:PaymentAuthorized";
+        var type = typeof(T);
+        var entityName = $"{type.Namespace}:{type.Name}";
         var envelope = JsonSerializer.Serialize(new
         {
             messageId = Guid.NewGuid(),
-            messageType = new[] { messageType },
+            messageType = new[] { $"urn:message:{entityName}" },
             message
         }, JsonSerializerOptions.Web);
-        var exchange = Uri.EscapeDataString("OrderFlow.SharedContracts.Events:PaymentAuthorized");
+        var exchange = Uri.EscapeDataString(entityName);
         using var response = await _management.PostAsJsonAsync($"api/exchanges/{VirtualHost}/{exchange}/publish", new
         {
             properties = new { content_type = "application/vnd.masstransit+json" },
@@ -87,46 +88,7 @@ internal class IntegrationTestResources : IDisposable
         response.EnsureSuccessStatusCode();
         var result = await response.Content.ReadFromJsonAsync<JsonElement>();
         if (!result.GetProperty("routed").GetBoolean())
-            throw new InvalidOperationException("The payment authorization event was not routed.");
-    }
-
-    public async Task ObservePaymentSagaAsync(string queue)
-    {
-        using var create = await _management.PutAsJsonAsync($"api/queues/{VirtualHost}/{queue}",
-            new { durable = false, auto_delete = false, arguments = new Dictionary<string, int> { ["x-expires"] = 120_000 } });
-        create.EnsureSuccessStatusCode();
-
-        var exchange = Uri.EscapeDataString(OrderFlow.SharedContracts.Constants.Constants.Saga);
-        using var bind = await _management.PostAsJsonAsync($"api/bindings/{VirtualHost}/e/{exchange}/q/{queue}",
-            new { routing_key = "", arguments = new Dictionary<string, object>() });
-        bind.EnsureSuccessStatusCode();
-    }
-
-    public async Task<bool> ReadAuthorizationRequestAsync(string queue, Guid correlationId)
-    {
-        using var response = await _management.PostAsJsonAsync($"api/queues/{VirtualHost}/{queue}/get",
-            new { count = 100, ackmode = "ack_requeue_false", encoding = "auto", truncate = 100_000 });
-        response.EnsureSuccessStatusCode();
-        var deliveries = await response.Content.ReadFromJsonAsync<JsonElement>();
-        foreach (var delivery in deliveries.EnumerateArray())
-        {
-            using var envelope = JsonDocument.Parse(delivery.GetProperty("payload").GetString()!);
-            var root = envelope.RootElement;
-            if (root.GetProperty("messageType").EnumerateArray().Any(type => type.GetString() == "urn:message:OrderFlow.SharedContracts.Events:AuthorizePayment") &&
-                root.GetProperty("message").GetProperty("correlationId").GetGuid() == correlationId)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    public async Task DeleteObservationQueueAsync(string queue)
-    {
-        using var response = await _management.DeleteAsync($"api/queues/{VirtualHost}/{queue}");
-        if (response.StatusCode != System.Net.HttpStatusCode.NotFound)
-            response.EnsureSuccessStatusCode();
+            throw new InvalidOperationException($"The {type.Name} event was not routed.");
     }
 
     public void Configure(ProcessStartInfo startInfo)

@@ -36,8 +36,6 @@ public class OrderWorkflowTests : IntegrationTestBase
         Assert.IsNotNull(Array.Find(orders, item => item.Id == order.Id));
         await CancelAsync(order.Id);
         await WaitForAsync("Cancelled", async () => (await GetOrderAsync(order.Id)).Status);
-        using var submit = await Api.PutAsync($"{order.Id}/submit", null);
-        Assert.AreEqual(HttpStatusCode.Conflict, submit.StatusCode);
     }
 
     [TestMethod]
@@ -48,204 +46,149 @@ public class OrderWorkflowTests : IntegrationTestBase
     }
 
     [TestMethod]
-    public async Task MissingProductFailsAndCannotBeSubmitted()
+    public async Task RejectedAuthorizationFailsWithoutAllocatingInventory()
     {
-        var order = await CreateOrderAsync(Guid.NewGuid(), 1);
-        var correlationId = await GetCorrelationIdAsync(order.Id);
-        await WaitForAsync("Failed", async () => (await GetOrderAsync(order.Id)).Status);
-        await AssertRejectionAsync(correlationId, "The product is missing from Inventory.");
-        using var repeat = await Api.PutAsync($"{order.Id}/submit", null);
-        Assert.AreEqual(HttpStatusCode.Conflict, repeat.StatusCode);
-    }
-
-    [TestMethod]
-    public async Task InsufficientStockFailsWithoutReducingAvailableStock()
-    {
+        var broker = RequireLocalBroker();
         var productId = await SeedStockAsync(1);
-        var order = await CreateOrderAsync(productId, 2);
-        var correlationId = await GetCorrelationIdAsync(order.Id);
+        var order = await CreateOrderAsync(productId, 1);
+        var id = await GetCorrelationIdAsync(order.Id);
+        await WaitForOrderStateAsync(id, "AwaitingPayment");
+
+        await broker.PublishAsync(new PaymentAuthorizationFailed(id, "Declined"));
         await WaitForAsync("Failed", async () => (await GetOrderAsync(order.Id)).Status);
-        await AssertRejectionAsync(correlationId, "Insufficient available stock.");
+
+        Assert.IsNull(await ReservationStatusAsync(id));
         Assert.AreEqual(1, await AvailableStockAsync(productId));
+        Assert.IsNull(await ReadAsync<string>("SagaOrchestrator",
+            "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
     }
 
     [TestMethod]
-    public async Task ConcurrentOrdersForLastUnitProduceExactlyOneReservation()
+    public async Task StockUpdateRetriesAllocationAfterAuthorization()
     {
+        var broker = RequireLocalBroker();
+        var productId = await SeedStockAsync(0);
+        var order = await CreateOrderAsync(productId, 1);
+        var id = await GetCorrelationIdAsync(order.Id);
+        await WaitForOrderStateAsync(id, "AwaitingPayment");
+        Assert.IsNull(await ReservationStatusAsync(id));
+
+        await AuthorizeAsync(broker, id);
+        await WaitForAsync("Rejected", () => ReservationStatusAsync(id));
+        await WaitForAsync("Processing", async () => (await GetOrderAsync(order.Id)).Status);
+        await WaitForAsync("AwaitingInventory", () => ReadAsync<string>("Inventory",
+            "SELECT CurrentState FROM InventorySagaStates WHERE CorrelationId = @id", id));
+
+        await using var inventory = await OpenAsync("Inventory");
+        await using var stock = inventory.CreateCommand();
+        stock.CommandText = "UPDATE StockItems SET AvailableQuantity = 2 WHERE ProductId = @id";
+        stock.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = productId;
+        Assert.AreEqual(1, await stock.ExecuteNonQueryAsync());
+
+        await broker.PublishAsync(new InventoryStockUpdated(productId));
+        await WaitForOrderStateAsync(id, "ReadyForShipping");
+        Assert.AreEqual("Reserved", await ReservationStatusAsync(id));
+        Assert.AreEqual(1, await AvailableStockAsync(productId));
+
+        await CancelAsync(order.Id);
+        await AcknowledgePaymentSettlementAsync(broker, id);
+        await WaitForAsync("Cancelled", async () => (await GetOrderAsync(order.Id)).Status);
+        Assert.AreEqual("Released", await ReservationStatusAsync(id));
+        Assert.AreEqual(2, await AvailableStockAsync(productId));
+        Assert.IsNull(await ReadAsync<string>("Inventory",
+            "SELECT CurrentState FROM InventorySagaStates WHERE CorrelationId = @id", id));
+    }
+
+    [TestMethod]
+    public async Task ConcurrentAuthorizedOrdersForLastUnitAllocateExactlyOnce()
+    {
+        var broker = RequireLocalBroker();
         var productId = await SeedStockAsync(1);
         var first = await CreateOrderAsync(productId, 1);
         var second = await CreateOrderAsync(productId, 1);
+        var firstId = await GetCorrelationIdAsync(first.Id);
+        var secondId = await GetCorrelationIdAsync(second.Id);
+        await WaitForOrderStateAsync(firstId, "AwaitingPayment");
+        await WaitForOrderStateAsync(secondId, "AwaitingPayment");
 
-        var orders = new[] { first, second };
-        var correlations = await Task.WhenAll(GetCorrelationIdAsync(first.Id), GetCorrelationIdAsync(second.Id));
-        string?[] outcomes = [];
+        await Task.WhenAll(AuthorizeAsync(broker, firstId), AuthorizeAsync(broker, secondId));
+
         await WaitForAsync("Recorded", async () =>
-        {
-            outcomes = await Task.WhenAll(
-                ReservationStatusAsync(correlations[0]),
-                ReservationStatusAsync(correlations[1]));
-            return outcomes.All(status => status is not null)
-                ? "Recorded"
-                : string.Join(", ", outcomes.Select(status => status ?? "<missing>"));
-        });
-
-        CollectionAssert.AreEquivalent(new[] { "Reserved", "Rejected" }, outcomes);
-        var winnerIndex = Array.IndexOf(outcomes, "Reserved");
-        var winner = orders[winnerIndex];
-        var loser = orders[1 - winnerIndex];
-
-        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(winner.Id)).Status);
-        await WaitForAsync("Failed", async () => (await GetOrderAsync(loser.Id)).Status);
-        await AssertRejectionAsync(correlations[1 - winnerIndex], "Insufficient available stock.");
+            await ReservationStatusAsync(firstId) is not null &&
+            await ReservationStatusAsync(secondId) is not null ? "Recorded" : null);
+        CollectionAssert.AreEquivalent(new[] { "Reserved", "Rejected" },
+            new[] { await ReservationStatusAsync(firstId), await ReservationStatusAsync(secondId) });
         Assert.AreEqual(0, await AvailableStockAsync(productId));
     }
 
     [TestMethod]
-    public async Task ReservationReducesStockAndCancellationReturnsItOnce()
+    public async Task ShippingCanBeRetriedAfterCaptureAndCompleted()
     {
-        var productId = await SeedStockAsync(3);
-        var order = await CreateOrderAsync(productId, 2);
-        var id = await GetCorrelationIdAsync(order.Id);
-        await WaitForAsync("AwaitingPayment", () => ReadAsync<string>(
-            "SagaOrchestrator", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
-        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(order.Id)).Status);
-        Assert.AreEqual("Reserved", await ReservationStatusAsync(id));
-        Assert.AreEqual(1, await AvailableStockAsync(productId));
-
-        using var update = await Api.PutAsJsonAsync(order.Id.ToString(), new UpdateOrderRequest(1));
-        Assert.AreEqual(HttpStatusCode.Conflict, update.StatusCode);
-        await CancelAsync(order.Id);
-        await WaitForAsync("Cancelled", async () => (await GetOrderAsync(order.Id)).Status);
-        Assert.AreEqual("Released", await ReservationStatusAsync(id));
-        Assert.AreEqual(3, await AvailableStockAsync(productId));
-
-        await CancelAsync(order.Id);
-        Assert.AreEqual("Cancelled", (await GetOrderAsync(order.Id)).Status);
-        Assert.AreEqual(3, await AvailableStockAsync(productId));
-    }
-
-    [TestMethod]
-    public async Task MissingReservationReplyRetriesWithoutDeductingStockAgain()
-    {
-        var productId = await SeedStockAsync(3);
-        var order = await CreateOrderAsync(productId, 2);
-        var id = await GetCorrelationIdAsync(order.Id);
-        Task<string?> ReadSagaState()
-        {
-            return ReadAsync<string>(
-                "SagaOrchestrator", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id);
-        }
-
-        await WaitForAsync("AwaitingPayment", ReadSagaState);
-        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(order.Id)).Status);
-        Assert.AreEqual(1, await AvailableStockAsync(productId));
-
-        // Re-create the durable state left when Inventory committed but its reply never arrived.
-        // The real worker, RabbitMQ, saga, and Inventory consumer handle the retry.
-        await using (var connection = await OpenAsync("SagaOrchestrator"))
-        {
-            await using var command = connection.CreateCommand();
-            command.CommandText = """
-                UPDATE test.OrderSagaStates
-                SET CurrentState = 'AwaitingInventory',
-                    InventoryAttempts = 1,
-                    InventoryDeadlineUtc = SYSUTCDATETIME()
-                WHERE CorrelationId = @id AND CurrentState = 'AwaitingPayment'
-                """;
-            command.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = id;
-            Assert.AreEqual(1, await command.ExecuteNonQueryAsync());
-        }
-
-        await WaitForAsync("AwaitingPayment", ReadSagaState);
-        Assert.AreEqual(2, await ReadAsync<int>("SagaOrchestrator",
-            "SELECT InventoryAttempts FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
-        Assert.AreEqual("Reserved", await ReservationStatusAsync(id));
-        Assert.AreEqual(1, await AvailableStockAsync(productId));
-
-        await CancelAsync(order.Id);
-        await WaitForAsync("Cancelled", async () => (await GetOrderAsync(order.Id)).Status);
-        Assert.AreEqual(3, await AvailableStockAsync(productId));
-    }
-
-    [TestMethod]
-    public async Task CheckoutSubmissionWaitsForAuthorizationAndCanBeRetried()
-    {
+        var broker = RequireLocalBroker();
         var productId = await SeedStockAsync(1);
         var order = await CreateOrderAsync(productId, 1);
-        var correlationId = await GetCorrelationIdAsync(order.Id);
-        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(order.Id)).Status);
+        var id = await GetCorrelationIdAsync(order.Id);
+        await WaitForOrderStateAsync(id, "AwaitingPayment");
+        await AuthorizeAsync(broker, id);
+        await WaitForOrderStateAsync(id, "ReadyForShipping");
 
-        var submitted = await SubmitAsync(order.Id);
-        // Retry while the saga is still waiting for payment authorization.
-        var repeated = await SubmitAsync(order.Id);
+        await RequestShippingAsync(order.Id, "approve");
+        await WaitForPaymentStateAsync(id, "Capturing");
+        await broker.PublishAsync(new PaymentCaptured(id, id));
+        await WaitForAsync("Shipping", async () => (await GetOrderAsync(order.Id)).Status);
 
-        Assert.AreEqual(correlationId, submitted.CorrelationId);
-        Assert.AreEqual(submitted, repeated);
-        await WaitForAsync("AwaitingPaymentAuthorization", () => ReadAsync<string>(
-            "SagaOrchestrator", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", correlationId));
-        await WaitForAsync("AwaitingAuthorization", () => ReadAsync<string>(
-            "SagaOrchestrator", "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", correlationId));
-        Assert.AreEqual("Submitted", (await GetOrderAsync(order.Id)).Status);
-        Assert.AreEqual("Reserved", await ReservationStatusAsync(correlationId));
+        await RequestShippingAsync(order.Id, "fail");
+        await WaitForAsync("ShippingFailed", async () => (await GetOrderAsync(order.Id)).Status);
+        await RequestShippingAsync(order.Id, "approve");
+        await WaitForAsync("Shipping", async () => (await GetOrderAsync(order.Id)).Status);
+        Assert.AreEqual("PaymentCapture", await ReadPaymentStateAsync(id));
+
+        await RequestShippingAsync(order.Id, "complete");
+        await WaitForAsync("Completed", async () => (await GetOrderAsync(order.Id)).Status);
+        Assert.AreEqual("Committed", await ReservationStatusAsync(id));
         Assert.AreEqual(0, await AvailableStockAsync(productId));
-
-        await CancelAsync(order.Id);
-        await WaitForAsync("Cancelled", async () => (await GetOrderAsync(order.Id)).Status);
-        Assert.AreEqual("Released", await ReservationStatusAsync(correlationId));
-        Assert.AreEqual(1, await AvailableStockAsync(productId));
+        Assert.IsNull(await ReadPaymentStateAsync(id));
+        Assert.IsNull(await ReadAsync<string>("Inventory",
+            "SELECT CurrentState FROM InventorySagaStates WHERE CorrelationId = @id", id));
     }
 
-    [TestMethod]
-    public async Task AuthorizationBeforeSubmissionMakesOrderReadyWithoutSendingAuthorizationRequest()
+    private static async Task RequestShippingAsync(int orderId, string action)
     {
-        var resources = IntegrationTestSetup.LocalResources;
-        if (resources is null)
-        {
-            Assert.Inconclusive("This test requires the local RabbitMQ test host for message observation.");
-            return;
-        }
+        using var response = await Api.PostAsync($"{orderId}/shipping/{action}", null);
+        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
 
-        var productId = await SeedStockAsync(1);
-        var order = await CreateOrderAsync(productId, 1);
-        var id = await GetCorrelationIdAsync(order.Id);
-        await WaitForAsync("AwaitingPayment", async () => (await GetOrderAsync(order.Id)).Status);
+    private static Task WaitForPaymentStateAsync(Guid id, string state) =>
+        WaitForAsync(state, () => ReadPaymentStateAsync(id));
 
-        var queue = $"test-payment-observation-{id:N}";
-        try
-        {
-            await resources.ObservePaymentSagaAsync(queue);
-            await resources.PublishPaymentAuthorizedAsync(
-                new PaymentAuthorized(id, $"test-{id:N}", 12.34m, "USD", DateTimeOffset.UtcNow.AddHours(1)));
-            await WaitForAsync("AwaitingCheckoutSubmission", () => ReadAsync<string>(
-                "SagaOrchestrator", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
-            await WaitForAsync("Authorized", () => ReadAsync<string>(
-                "SagaOrchestrator", "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
+    private static Task<string?> ReadPaymentStateAsync(Guid id) =>
+        ReadAsync<string>("SagaOrchestrator", "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", id);
 
-            Assert.AreEqual(Guid.Empty, await ReadAsync<Guid>(
-                "SagaOrchestrator", "SELECT PaymentId FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
-            Assert.AreEqual($"test-{id:N}", await ReadAsync<string>(
-                "SagaOrchestrator", "SELECT ProviderPaymentId FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
+    private static IntegrationTestResources RequireLocalBroker()
+    {
+        var broker = IntegrationTestSetup.LocalResources;
+        if (broker is null)
+            Assert.Inconclusive("This test publishes fixtures through the local test broker.");
+        return broker!;
+    }
 
-            await SubmitAsync(order.Id);
-            await WaitForAsync("ReadyForShipping", () => ReadAsync<string>(
-                "SagaOrchestrator", "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
+    private static Task WaitForOrderStateAsync(Guid id, string state)
+    {
+        return WaitForAsync(state, () => ReadAsync<string>("SagaOrchestrator",
+            "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", id));
+    }
 
-            // Allow the consumer outbox to dispatch any command staged by the transition.
-            var observation = System.Diagnostics.Stopwatch.StartNew();
-            do
-            {
-                Assert.IsFalse(await resources.ReadAuthorizationRequestAsync(queue, id),
-                    "Submission sent AuthorizePayment after authorization was already recorded.");
-                await Task.Delay(TimeSpan.FromMilliseconds(200));
-            } while (observation.Elapsed < TimeSpan.FromSeconds(3));
+    private static Task AuthorizeAsync(IntegrationTestResources broker, Guid id)
+    {
+        return broker.PublishAsync(
+            new PaymentAuthorized(id, $"test-{id:N}", 12.34m, "USD", DateTimeOffset.UtcNow.AddHours(1)));
+    }
 
-            Assert.AreEqual("Authorized", await ReadAsync<string>(
-                "SagaOrchestrator", "SELECT CurrentState FROM test.PaymentSagaStates WHERE CorrelationId = @id", id));
-        }
-        finally
-        {
-            await resources.DeleteObservationQueueAsync(queue);
-        }
+    private static async Task AcknowledgePaymentSettlementAsync(IntegrationTestResources broker, Guid id)
+    {
+        // The local Orders suite starts the payment saga. Stub the separate provider service.
+        await WaitForPaymentStateAsync(id, "Settling");
+        await broker.PublishAsync(new PaymentSettled(id));
     }
 
     private static async Task<Guid> GetCorrelationIdAsync(int orderId)
@@ -265,26 +208,14 @@ public class OrderWorkflowTests : IntegrationTestBase
         var order = await response.Content.ReadFromJsonAsync<CreateOrderResponse>();
         Assert.IsNotNull(order);
         CreatedOrders.Add(order.Id, productId);
-        Assert.AreEqual("Pending", order.Status);
+        Assert.AreEqual("AwaitingPayment", order.Status);
         return order;
-    }
-
-    private static async Task<SubmitOrderResponse> SubmitAsync(int id)
-    {
-        using var response = await Api.PutAsync($"{id}/submit", null);
-        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode, await response.Content.ReadAsStringAsync());
-        var submitted = await response.Content.ReadFromJsonAsync<SubmitOrderResponse>();
-        Assert.IsNotNull(submitted);
-        Assert.AreEqual(id, submitted.Id);
-        Assert.AreEqual("Submitted", submitted.Status);
-        Assert.AreNotEqual(Guid.Empty, submitted.CorrelationId);
-        return submitted;
     }
 
     private static async Task CancelAsync(int id)
     {
         using var response = await Api.DeleteAsync(id.ToString());
-        Assert.AreEqual(HttpStatusCode.NoContent, response.StatusCode, await response.Content.ReadAsStringAsync());
+        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
     private static async Task<GetOrderResponse> GetOrderAsync(int id)
@@ -304,13 +235,6 @@ public class OrderWorkflowTests : IntegrationTestBase
         Assert.AreEqual(1, await command.ExecuteNonQueryAsync());
         StockFixtures.Add(id);
         return id;
-    }
-
-    private static async Task AssertRejectionAsync(Guid correlationId, string reason)
-    {
-        Assert.AreEqual("Rejected", await ReservationStatusAsync(correlationId));
-        Assert.AreEqual(reason, await ReadAsync<string>("Inventory",
-            "SELECT RejectionReason FROM InventoryReservations WHERE CorrelationId = @id", correlationId));
     }
 
     private static Task<string?> ReservationStatusAsync(Guid correlationId)
@@ -376,11 +300,11 @@ public class OrderWorkflowTests : IntegrationTestBase
             throw new InvalidOperationException("The tracked test order was not found in the configured database.");
 
         var status = (await GetOrderAsync(orderId)).Status;
-        if (status is "Pending" or "Processing" or "AwaitingPayment" or "Submitted")
+        if (status is "Processing" or "AwaitingPayment" or "Shipping" or "ShippingFailed")
         {
-            using var cancellation = await Api.DeleteAsync(orderId.ToString());
-            if (cancellation.StatusCode != HttpStatusCode.Conflict)
-                Assert.AreEqual(HttpStatusCode.NoContent, cancellation.StatusCode, await cancellation.Content.ReadAsStringAsync());
+            await CancelAsync(orderId);
+            if (status != "AwaitingPayment" && IntegrationTestSetup.LocalResources is { } broker)
+                await AcknowledgePaymentSettlementAsync(broker, correlationId);
         }
 
         await WaitForAsync("Settled", async () =>
@@ -393,7 +317,7 @@ public class OrderWorkflowTests : IntegrationTestBase
         await using var delete = inventory.CreateCommand();
         delete.CommandText = """
             DELETE FROM InventoryReservations
-            WHERE CorrelationId = @id AND Status IN ('Rejected', 'Released')
+            WHERE CorrelationId = @id AND Status IN ('Rejected', 'Released', 'Committed')
             """;
         delete.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = correlationId;
         await delete.ExecuteNonQueryAsync();

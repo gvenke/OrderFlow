@@ -1,4 +1,4 @@
-﻿using MassTransit;
+using MassTransit;
 using OrderFlow.Infrastructure.Persistence;
 
 namespace OrderFlow.Infrastructure.Messaging.Consumers;
@@ -8,7 +8,11 @@ public class OrderStatusConsumerDefinition
 {
     public OrderStatusConsumerDefinition()
     {
-        Endpoint(e => e.Name = "order-status");
+        Endpoint(e =>
+        {
+            e.Name = "order-status";
+            e.ConcurrentMessageLimit = 1;
+        });
     }
 
     protected override void ConfigureConsumer(IReceiveEndpointConfigurator endpointConfigurator, IConsumerConfigurator<OrderStatusConsumer> consumerConfigurator, IRegistrationContext context)
