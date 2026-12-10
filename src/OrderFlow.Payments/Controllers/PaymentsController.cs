@@ -45,11 +45,6 @@ public class PaymentsController(
     [HttpPost("authorize/{provider}")]
     public async Task<IActionResult> Authorize(string provider, [FromBody] JsonElement request, CancellationToken cancellationToken, [FromServices] IPaymentAuthorizationConsumer consumer, [FromServices] IIntegrationEventPublisher publisher, [FromServices] IConfiguration configuration)
     {
-        //if (!string.Equals(provider, "mock", StringComparison.OrdinalIgnoreCase) ||
-        //    !configuration.GetValue<bool>("Payments:EnableMockProvider"))
-        //{
-        //    return NotFound();
-        //}
 
         await PaymentHelper.SendAuthorizationNotificationAsync(consumer, publisher, request, cancellationToken);
         return Accepted();

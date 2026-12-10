@@ -8,7 +8,6 @@ namespace OrderFlow.SharedContracts.Constants
 
     public enum PaymentStatus
     {
-        Pending,
         Authorized,
         Captured,
         Rejected,

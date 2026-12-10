@@ -16,12 +16,6 @@ public class OrdersController(CreateOrderHandler createOrder, OrderService servi
     [HttpPost]
     public async Task<ActionResult<CreateOrderResponse>> Create([FromBody] CreateOrderRequest request, CancellationToken cancellationToken)
     {
-        if (request.ProductId == Guid.Empty ||
-            request.Quantity <= 0)
-        {
-            return BadRequest(
-                "A valid product ID and positive quantity are required.");
-        }
 
         var command = new CreateOrderCommand(
             request.ProductId,
@@ -63,6 +57,7 @@ public class OrdersController(CreateOrderHandler createOrder, OrderService servi
         return await RequestAsync(id, correlationId => new OrderCancellationRequested(correlationId), cancellationToken);
     }
 
+    /*
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateOrderRequest request, CancellationToken cancellationToken)
     {
@@ -73,13 +68,11 @@ public class OrdersController(CreateOrderHandler createOrder, OrderService servi
         if (order is null)
             return NotFound();
 
-        if (order.Value.Status != OrderStatus.Draft)
-            return Conflict("Only draft orders can be updated.");
-
         await publisher.PublishAsync(new OrderQuantityUpdateRequested(order.Value.CorrelationId, request.Quantity),
             cancellationToken, commitChanges: true);
         return Accepted();
     }
+    */
 
     [HttpPost("{id:int}/shipping/approve")]
     public Task<IActionResult> ApproveShipping(int id, CancellationToken cancellationToken)

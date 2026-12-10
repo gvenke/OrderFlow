@@ -44,16 +44,7 @@ public class Order
     }
 
     public void UpdateQuantity(int quantity)
-
-
     {
-
-        if (Status != OrderStatus.Draft)
-        {
-            throw new BusinessRuleException(
-                "Only draft orders can be updated.");
-        }
-
         if (quantity <= 0)
             throw new DomainValidationException(
                 "Quantity must be positive.");
@@ -63,18 +54,9 @@ public class Order
 
     public void StartProcessing()
     {
-        if (Status == OrderStatus.Draft)
-            throw new BusinessRuleException("Only orders with a reservation request can be processed.");
-
         // A late or duplicate message must not overwrite a newer status.
-        if (Status is OrderStatus.Pending or OrderStatus.AwaitingPayment)
+        if (Status == OrderStatus.AwaitingPayment)
             Status = OrderStatus.Processing;
-    }
-
-    public void MarkAwaitingPayment()
-    {
-        if (Status is OrderStatus.Pending or OrderStatus.Processing)
-            Status = OrderStatus.AwaitingPayment;
     }
 
     public void StartShipping()
@@ -107,26 +89,11 @@ public class Order
         if (Status == OrderStatus.Failed)
             return;
 
-        if (Status is OrderStatus.Completed
-        or OrderStatus.Cancelling
-        or OrderStatus.Cancelled)
+        if (Status is OrderStatus.Completed or OrderStatus.Cancelled)
         throw new BusinessRuleException(
             "Cannot fail a finalized order.");
 
         Status = OrderStatus.Failed;
-    }
-
-    public void Cancel()
-    {
-        if (Status is OrderStatus.Cancelled or OrderStatus.Cancelling)
-            return;
-
-        if (Status is OrderStatus.Completed or OrderStatus.Failed)
-            throw new BusinessRuleException("Order cannot be cancelled in its current state.");
-
-        Status = Status == OrderStatus.Draft
-            ? OrderStatus.Cancelled
-            : OrderStatus.Cancelling;
     }
 
     public void MarkCancelled()
@@ -147,15 +114,11 @@ public class Order
 
 public enum OrderStatus
 {
-    Pending,
     Processing,
     Completed,
     Failed,
-    Cancelling,
     Cancelled,
-    Draft,
     AwaitingPayment,
-    Submitted,
     Shipping,
     ShippingFailed
 }

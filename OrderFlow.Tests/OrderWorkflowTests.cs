@@ -310,7 +310,7 @@ public class OrderWorkflowTests : IntegrationTestBase
         await WaitForAsync("Settled", async () =>
         {
             var current = (await GetOrderAsync(orderId)).Status;
-            return current is "Draft" or "Failed" or "Cancelled" or "Completed" ? "Settled" : current;
+            return current is "Failed" or "Cancelled" or "Completed" ? "Settled" : current;
         });
 
         await using var inventory = await OpenAsync("Inventory");

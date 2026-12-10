@@ -1,4 +1,3 @@
-using OrderFlow.Domain.Orders;
 using MassTransit;
 using OrderFlow.Application.Services;
 using OrderFlow.SharedContracts.Events;
@@ -26,11 +25,8 @@ public class OrderStatusConsumer(OrderEventService service) :
 
     public Task Consume(ConsumeContext<OrderQuantityUpdateRequested> context)
     {
-        return service.ApplyAsync(context.Message.CorrelationId, order =>
-        {
-            if (order.Status == OrderStatus.Draft)
-                order.UpdateQuantity(context.Message.Quantity);
-        }, context.CancellationToken);
+        return service.ApplyAsync(context.Message.CorrelationId,
+            order => order.UpdateQuantity(context.Message.Quantity), context.CancellationToken);
     }
 
     public Task Consume(ConsumeContext<OrderShippingStarted> context) =>
