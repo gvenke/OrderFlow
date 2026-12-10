@@ -11,6 +11,7 @@ public class IntegrationTestSetup
 {
     private static readonly List<(Process Process, TextWriter Log)> Processes = new();
     private static IntegrationTestResources? _resources;
+    private static TestProcessJob? _processJob;
     private static IConfiguration? _deployedSettings;
 
     private static readonly Uri OrchestratorAddress = new("http://127.0.0.1:5101");
@@ -94,6 +95,8 @@ public class IntegrationTestSetup
             RequireAvailablePort(InventoryAddress);
             _resources = new IntegrationTestResources(settings);
             await _resources.PrepareAsync();
+            if (OperatingSystem.IsWindows())
+                _processJob = new TestProcessJob();
 
             // Start one at a time to avoid concurrent builds.
             await StartServiceAsync(
@@ -227,6 +230,8 @@ public class IntegrationTestSetup
                 throw new Exception($"Failed to start {name}.");
 
             Processes.Add((process, logWriter));
+            // Windows closes the job handle even when the debugger terminates this runner.
+            _processJob?.Add(process);
 
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
@@ -346,6 +351,8 @@ public class IntegrationTestSetup
         }
 
         StopServices(failures);
+        _processJob?.Dispose();
+        _processJob = null;
         var resources = _resources;
         _resources = null;
         resources?.Dispose();

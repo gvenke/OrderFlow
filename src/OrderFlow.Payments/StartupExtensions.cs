@@ -14,7 +14,11 @@ public static class StartupExtensions
         services.AddScoped<IIntegrationEventPublisher, MassTransitEventPublisher>();
 
         services.AddSingleton(TimeProvider.System);
-        services.AddScoped<IPaymentAuthorizationConsumer, MockPaymentAuthorizationConsumer>();
+        services.AddHttpContextAccessor();
+        services.AddKeyedScoped<IPaymentAuthorizationConsumer, MockPaymentAuthorizationConsumer>("mock");
+        services.AddScoped<IPaymentAuthorizationConsumer>(scope =>
+            scope.GetRequiredService<IHttpContextAccessor>().HttpContext?.Features.Get<IPaymentAuthorizationConsumer>()
+            ?? throw new InvalidOperationException("A payment authorization provider has not been selected for this request."));
 
         services.AddMassTransit(bus =>
         {

@@ -1,9 +1,8 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.Payments;
-using OrderFlow.Payments.Abstractions;
 using OrderFlow.Payments.Application;
-using OrderFlow.Payments.Infrastructure;
+using OrderFlow.Payments.Infrastructure.PaymentProviders;
 using OrderFlow.Payments.Infrastructure.Persistence;
 using OrderFlow.SharedInfrastructure.Configuration;
 using OrderFlow.SharedInfrastructure.ExceptionHandling;
@@ -19,18 +18,6 @@ var connection = new SqlConnectionStringBuilder(connectionString) { InitialCatal
 
 builder.Services.AddControllers();
 
-builder.Services.AddHttpClient<IPaymentsClient, PaymentsClient>((services, client) =>
-{
-    var configuration = services.GetRequiredService<IConfiguration>();
-    var baseUrl = configuration["Payments:BaseUrl"]
-        ?? throw new InvalidOperationException("The Payments base URL is missing.");
-    var internalKey = configuration["Payments:InternalApiKey"]
-        ?? throw new InvalidOperationException("The Payments internal API key is missing.");
-
-    client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/", UriKind.Absolute);
-    client.DefaultRequestHeaders.Add("X-OrderFlow-Payments-Key", internalKey);
-});
-
 builder.Services.AddOrderFlowExceptionHandling();
 builder.Services.AddDbContext<PaymentsDbContext>(options => options.UseSqlServer(connection.ConnectionString));
 builder.Services.AddScoped<IUnitOfWork, PersistenceUnitOfWork<PaymentsDbContext>>();
@@ -44,6 +31,8 @@ builder.Services.AddPaymentsMessaging(builder.Configuration);
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseRouting();
+app.UseMiddleware<PaymentAuthorizationProviderMiddleware>();
 app.MapControllers();
 
 app.Run();
