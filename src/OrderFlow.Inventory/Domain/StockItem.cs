@@ -1,7 +1,11 @@
-﻿namespace OrderFlow.Inventory.Domain;
+﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace OrderFlow.Inventory.Domain;
 
 public class StockItem
 {
+    [Key]
     public Guid ProductId { get; private set; }
     public int AvailableQuantity { get; private set; }
 

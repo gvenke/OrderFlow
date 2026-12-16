@@ -13,7 +13,7 @@ builder.Services.AddControllers();
 
 builder.Services.AddOrderFlowExceptionHandling();
 
-builder.Services.AddOpenApi();
+
 builder.Services.AddApplication();
 
 builder.AddOrderUpdates();

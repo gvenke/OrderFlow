@@ -14,6 +14,8 @@ namespace OrderFlow.Tests;
 [TestCategory("Integration")]
 public class OrderWorkflowTests : IntegrationTestBase
 {
+    public TestContext TestContext { get; set; } = null!;
+
     // Keep fixtures across test instances so assembly cleanup can settle orders before stopping the services.
     private static readonly Dictionary<int, Guid> CreatedOrders = new();
     private static readonly HashSet<Guid> StockFixtures = new();
@@ -43,6 +45,77 @@ public class OrderWorkflowTests : IntegrationTestBase
     {
         using var response = await Api.PostAsJsonAsync("", new CreateOrderRequest(Guid.Empty, 0));
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task MockAuthorizationWebhookStartsPaymentAndReservesInventory()
+    {
+        await IntegrationTestSetup.RunWithPaymentsAsync(TestContext, async payments =>
+        {
+            var productId = await SeedStockAsync(1);
+            var order = await CreateOrderAsync(productId, 1);
+            var correlationId = await GetCorrelationIdAsync(order.Id);
+            await WaitForOrderStateAsync(correlationId, "AwaitingPayment");
+
+            var providerPaymentId = $"test-{correlationId:N}";
+            await PostMockAuthorizationAsync(payments, new
+            {
+                correlationId,
+                authorized = true,
+                providerPaymentId,
+                amount = 12.34m,
+                currency = "USD",
+                captureBefore = DateTimeOffset.UtcNow.AddHours(1)
+            });
+
+            await WaitForOrderStateAsync(correlationId, "ReadyForShipping");
+            Assert.AreEqual("Processing", (await GetOrderAsync(order.Id)).Status);
+            Assert.AreEqual("Authorized", await ReadPaymentStateAsync(correlationId));
+            Assert.AreEqual(providerPaymentId, await ReadAsync<string>("SagaOrchestrator",
+                "SELECT ProviderPaymentId FROM test.PaymentSagaStates WHERE CorrelationId = @id", correlationId));
+            Assert.AreEqual("Allocated", await ReadAsync<string>("Inventory",
+                "SELECT CurrentState FROM InventorySagaStates WHERE CorrelationId = @id", correlationId));
+            Assert.AreEqual("Reserved", await ReservationStatusAsync(correlationId));
+            Assert.AreEqual(0, await AvailableStockAsync(productId));
+
+            await CancelAsync(order.Id);
+            await WaitForAsync("Cancelled", async () => (await GetOrderAsync(order.Id)).Status);
+            Assert.AreEqual("Released", await ReservationStatusAsync(correlationId));
+        });
+    }
+
+    [TestMethod]
+    public async Task MockAuthorizationRejectionWebhookFinalizesOrderWithoutStartingPaymentOrInventory()
+    {
+        await IntegrationTestSetup.RunWithPaymentsAsync(TestContext, async payments =>
+        {
+            var productId = await SeedStockAsync(1);
+            var order = await CreateOrderAsync(productId, 1);
+            var correlationId = await GetCorrelationIdAsync(order.Id);
+            await WaitForOrderStateAsync(correlationId, "AwaitingPayment");
+
+            await PostMockAuthorizationAsync(payments, new
+            {
+                correlationId,
+                authorized = false,
+                reason = "Declined by mock provider"
+            });
+
+            await WaitForAsync("Failed", async () => (await GetOrderAsync(order.Id)).Status);
+            Assert.IsNull(await ReadAsync<string>("SagaOrchestrator",
+                "SELECT CurrentState FROM test.OrderSagaStates WHERE CorrelationId = @id", correlationId));
+            Assert.IsNull(await ReadPaymentStateAsync(correlationId));
+            Assert.IsNull(await ReadAsync<string>("Inventory",
+                "SELECT CurrentState FROM InventorySagaStates WHERE CorrelationId = @id", correlationId));
+            Assert.IsNull(await ReservationStatusAsync(correlationId));
+            Assert.AreEqual(1, await AvailableStockAsync(productId));
+        });
+    }
+
+    private static async Task PostMockAuthorizationAsync<T>(HttpClient payments, T payload)
+    {
+        using var response = await payments.PostAsJsonAsync("api/v1/payments/authorize/mock", payload);
+        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
     [TestMethod]
@@ -133,12 +206,14 @@ public class OrderWorkflowTests : IntegrationTestBase
         await WaitForOrderStateAsync(id, "ReadyForShipping");
 
         await RequestShippingAsync(order.Id, "approve");
+        await WaitForOrderStateAsync(id, "CapturingPayment");
         await WaitForPaymentStateAsync(id, "Capturing");
         await broker.PublishAsync(new PaymentCaptured(id, id));
         await WaitForAsync("Shipping", async () => (await GetOrderAsync(order.Id)).Status);
 
         await RequestShippingAsync(order.Id, "fail");
         await WaitForAsync("ShippingFailed", async () => (await GetOrderAsync(order.Id)).Status);
+        Assert.AreEqual("Reserved", await ReservationStatusAsync(id));
         await RequestShippingAsync(order.Id, "approve");
         await WaitForAsync("Shipping", async () => (await GetOrderAsync(order.Id)).Status);
         Assert.AreEqual("PaymentCapture", await ReadPaymentStateAsync(id));
@@ -152,10 +227,19 @@ public class OrderWorkflowTests : IntegrationTestBase
             "SELECT CurrentState FROM InventorySagaStates WHERE CorrelationId = @id", id));
     }
 
-    private static async Task RequestShippingAsync(int orderId, string action)
+    [TestMethod]
+    [DataRow("approve")]
+    [DataRow("fail")]
+    [DataRow("complete")]
+    public async Task ShippingActionReturnsNotFoundForUnknownOrder(string action)
     {
-        using var response = await Api.PostAsync($"{orderId}/shipping/{action}", null);
-        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode, await response.Content.ReadAsStringAsync());
+        await RequestShippingAsync(-1, action, HttpStatusCode.NotFound);
+    }
+
+    private static async Task RequestShippingAsync(int orderId, string action, HttpStatusCode expectedStatus = HttpStatusCode.Accepted)
+    {
+        using var response = await Api.PutAsync($"{orderId}/shipping/{action}", null);
+        Assert.AreEqual(expectedStatus, response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
     private static Task WaitForPaymentStateAsync(Guid id, string state) =>

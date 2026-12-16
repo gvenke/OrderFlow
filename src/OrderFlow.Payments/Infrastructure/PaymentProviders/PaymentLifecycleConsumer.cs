@@ -7,7 +7,7 @@ using OrderFlow.SharedContracts.Events;
 
 namespace OrderFlow.Payments.Infrastructure.PaymentProviders;
 
-public class PaymentLifecycleConsumer(PaymentsDbContext db, IConfiguration configuration, TimeProvider clock) :
+public class PaymentLifecycleConsumer(PaymentsDbContext db, TimeProvider clock) :
     IConsumer<CaptureAuthorizedPayment>,
     IConsumer<SettleCancelledPayment>
 {

@@ -1,0 +1,6 @@
+@OrderFlow.Products_HostAddress = http://localhost:5217
+
+GET {{OrderFlow.Products_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

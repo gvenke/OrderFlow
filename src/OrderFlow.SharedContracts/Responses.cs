@@ -20,3 +20,8 @@ public record SubmitOrderResponse(
 
 public record RecordPaymentResponse(
     Guid PaymentId, string PaymentDesc, decimal PaymentAmt, string Status);
+
+public record GetProductResponse(
+    Guid ProductId,
+    string Name,
+    decimal UnitPrice);

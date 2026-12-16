@@ -14,12 +14,12 @@ if (builder.Environment.IsDevelopment())
 
 var connectionString = builder.Configuration.GetConnectionString("Payments")
     ?? throw new InvalidOperationException("The Payments connection string is missing.");
-var connection = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "Payments" };
+//var connection = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "Payments" };
 
 builder.Services.AddControllers();
 
 builder.Services.AddOrderFlowExceptionHandling();
-builder.Services.AddDbContext<PaymentsDbContext>(options => options.UseSqlServer(connection.ConnectionString));
+builder.Services.AddDbContext<PaymentsDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddScoped<IUnitOfWork, PersistenceUnitOfWork<PaymentsDbContext>>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<RecordPaymentHandler>();

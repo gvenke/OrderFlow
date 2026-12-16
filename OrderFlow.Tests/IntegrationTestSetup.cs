@@ -16,6 +16,7 @@ public class IntegrationTestSetup
 
     private static readonly Uri OrchestratorAddress = new("http://127.0.0.1:5101");
     private static readonly Uri InventoryAddress = new("http://127.0.0.1:5102");
+    private static readonly Uri PaymentsAddress = new("http://127.0.0.1:5103");
     internal static IntegrationTestResources? LocalResources => _resources;
     internal static Uri ApiAddress { get; private set; } = null!;
 
@@ -152,7 +153,31 @@ public class IntegrationTestSetup
         }
     }
 
-    private static async Task StartServiceAsync(string name, string relativeProjectPath, Uri address, TestContext context)
+    internal static async Task RunWithPaymentsAsync(TestContext context, Func<HttpClient, Task> test)
+    {
+        if (_resources is null)
+            Assert.Inconclusive("Mock webhook tests require the local Development integration environment.");
+
+        RequireAvailablePort(PaymentsAddress);
+        var processCount = Processes.Count;
+        try
+        {
+            await StartServiceAsync("Payments", @"src\OrderFlow.Payments\OrderFlow.Payments.csproj", PaymentsAddress, context, payments: true);
+            using var api = new HttpClient { BaseAddress = PaymentsAddress, Timeout = TimeSpan.FromSeconds(30) };
+            await test(api);
+        }
+        finally
+        {
+            if (Processes.Count > processCount)
+            {
+                var service = Processes[processCount];
+                Processes.RemoveAt(processCount);
+                StopService(service.Process, service.Log);
+            }
+        }
+    }
+
+    private static async Task StartServiceAsync(string name, string relativeProjectPath, Uri address, TestContext context, bool payments = false)
     {
         string projectPath = Path.Combine(
             _repositoryRoot,
@@ -236,7 +261,7 @@ public class IntegrationTestSetup
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
-            await WaitForReadyAsync(name, address, process);
+            await WaitForReadyAsync(name, address, process, payments);
 
             context.WriteLine(
                 $"{name} ready (PID {process.Id})");
@@ -256,9 +281,10 @@ public class IntegrationTestSetup
 
     }
 
-    private static async Task WaitForReadyAsync(string name, Uri address, Process? process = null)
+    private static async Task WaitForReadyAsync(string name, Uri address, Process? process = null, bool payments = false)
     {
-        var url = new Uri(address, "/health/ready");
+        // Payments exposes POST on this route and has no health endpoint.
+        var url = new Uri(address, payments ? "/api/v1/payments" : "/health/ready");
 
         var stopwatch = Stopwatch.StartNew();
 
@@ -274,7 +300,10 @@ public class IntegrationTestSetup
             {
                 using var response = await Http.GetAsync(url);
 
-                if (response.IsSuccessStatusCode)
+                if (payments && response.StatusCode == HttpStatusCode.MethodNotAllowed)
+                    return;
+
+                if (!payments && response.IsSuccessStatusCode)
                 {
                     // A healthy API could be pointed at the regular messaging schema.
                     if (!response.Headers.TryGetValues("OrderFlow-Messaging-Schema", out var schemas)
@@ -367,28 +396,30 @@ public class IntegrationTestSetup
         {
             try
             {
-                if (!process.HasExited)
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-
-                if (!process.WaitForExit(10000))
-                    throw new TimeoutException($"Test process {process.Id} did not exit.");
-
-                // Drain asynchronous output before closing the log.
-                process.WaitForExit();
+                StopService(process, log);
             }
             catch (Exception exception)
             {
                 failures.Add(exception);
             }
-            finally
-            {
-                process.Dispose();
-                log.Dispose();
-            }
         }
 
         Processes.Clear();
+    }
+
+    private static void StopService(Process process, TextWriter log)
+    {
+        using (process)
+        using (log)
+        {
+            if (!process.HasExited)
+                process.Kill(entireProcessTree: true);
+
+            if (!process.WaitForExit(10000))
+                throw new TimeoutException($"Test process {process.Id} did not exit.");
+
+            // Drain asynchronous output before closing the log.
+            process.WaitForExit();
+        }
     }
 }

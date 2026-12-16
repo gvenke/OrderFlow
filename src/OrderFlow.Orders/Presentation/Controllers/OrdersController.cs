@@ -74,32 +74,32 @@ public class OrdersController(CreateOrderHandler createOrder, OrderService servi
     }
     */
 
-    [HttpPost("{id:int}/shipping/approve")]
+    [HttpPut("{id:int}/shipping/approve")]
     public Task<IActionResult> ApproveShipping(int id, CancellationToken cancellationToken)
     {
         return RequestAsync(id, correlationId => new ShippingApprovalRequested(correlationId), cancellationToken);
     }
 
-    [HttpPost("{id:int}/shipping/complete")]
+    [HttpPut("{id:int}/shipping/complete")]
     public Task<IActionResult> CompleteShipping(int id, CancellationToken cancellationToken)
     {
         return RequestAsync(id, correlationId => new ShippingSucceeded(correlationId), cancellationToken);
     }
 
-    [HttpPost("{id:int}/shipping/fail")]
+    [HttpPut("{id:int}/shipping/fail")]
     public Task<IActionResult> FailShipping(int id, CancellationToken cancellationToken)
     {
         return RequestAsync(id, correlationId => new ShippingFailed(correlationId), cancellationToken);
     }
 
-    private async Task<IActionResult> RequestAsync<T>(int id, Func<Guid, T> message, CancellationToken cancellationToken) where T : class, IEvent
+    private async Task<IActionResult> RequestAsync<T>(int id, Func<Guid, T> message, CancellationToken cancellationToken) where T : IEvent
     {
         var order = await service.FindWorkflowAsync(id, cancellationToken);
         if (order is null)
             return NotFound();
 
         if (order.Value.Status is not (OrderStatus.Cancelled or OrderStatus.Completed or OrderStatus.Failed))
-            await publisher.PublishAsync(message(order.Value.CorrelationId), cancellationToken, commitChanges: true);
+            await publisher.PublishAsync(message(order.Value.CorrelationId), cancellationToken, true);
         return Accepted();
     }
 }
