@@ -11,9 +11,9 @@ namespace OrderFlow.Products.Infrastructure
             return await db.Products.AsNoTracking().OrderBy(x => x.Item).ToListAsync(cancellationToken);
         }
 
-        public  Task<Product> GetByIdAsync(Guid productId, CancellationToken cancellationToken)
+        public async Task<Product?> GetByIdAsync(Guid productId, CancellationToken cancellationToken)
         {
-            return  db.Products.AsNoTracking().FirstAsync(x => x.ProductId == productId, cancellationToken);
+            return await  db.Products.AsNoTracking().FirstAsync(x => x.ProductId == productId, cancellationToken) ?? throw new KeyNotFoundException($"");
         }
     }
 }

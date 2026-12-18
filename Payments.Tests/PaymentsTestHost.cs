@@ -1,3 +1,4 @@
+using OrderFlow.SharedInfrastructure.Testing;
 using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -11,13 +12,14 @@ namespace Payments.Tests;
 public class PaymentsTestHost
 {
     private static Process? _process;
+    private static TestProcessJob? _processJob;
     private static string _connectionString = null!;
     internal static HttpClient Api { get; private set; } = null!;
 
     [AssemblyInitialize]
     public static async Task Initialize(TestContext context)
     {
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var cancellation = new CancellationTokenSource(TestServiceDebugging.AllowDebuggerTime(TimeSpan.FromSeconds(30)));
         var token = cancellation.Token;
         var settings = new ConfigurationBuilder()
             .AddSharedUserSecrets()
@@ -54,7 +56,7 @@ public class PaymentsTestHost
             await command.ExecuteNonQueryAsync(token);
         }
 
-        Api = new HttpClient { BaseAddress = address, Timeout = TimeSpan.FromSeconds(10) };
+        Api = new HttpClient { BaseAddress = address, Timeout = TestServiceDebugging.AllowDebuggerTime(TimeSpan.FromSeconds(10)) };
 
         try
         {
@@ -71,17 +73,22 @@ public class PaymentsTestHost
             foreach (var argument in new[]
             {
                 "run", "--no-build", "--no-launch-profile", "--configuration", configuration,
-                "--project", "src/OrderFlow.Payments/OrderFlow.Payments.csproj", "--",
-                "--urls", address.GetLeftPart(UriPartial.Authority)
+                "--project", "src/OrderFlow.Payments/OrderFlow.Payments.csproj"
             })
             {
                 start.ArgumentList.Add(argument);
             }
 
+            TestServiceDebugging.Configure(start);
+            start.Environment["ASPNETCORE_URLS"] = address.GetLeftPart(UriPartial.Authority);
             start.Environment["DOTNET_ENVIRONMENT"] = "Development";
             start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
             start.Environment["ConnectionStrings__Payments"] = _connectionString;
+            if (OperatingSystem.IsWindows())
+                _processJob = new TestProcessJob();
+
             _process = Process.Start(start) ?? throw new InvalidOperationException("Could not start Payments.");
+            _processJob?.Add(_process);
             _process.BeginOutputReadLine();
             _process.BeginErrorReadLine();
 
@@ -115,18 +122,28 @@ public class PaymentsTestHost
     public static async Task Cleanup()
     {
         Api?.Dispose();
+        var job = _processJob;
+        _processJob = null;
         var process = _process;
         _process = null;
-        if (process is null)
-            return;
 
-        using (process)
+        try
         {
-            if (!process.HasExited)
-                process.Kill(entireProcessTree: true);
+            if (process is null)
+                return;
 
-            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await process.WaitForExitAsync(cancellation.Token);
+            using (process)
+            {
+                if (!process.HasExited)
+                    process.Kill(entireProcessTree: true);
+
+                using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await process.WaitForExitAsync(cancellation.Token);
+            }
+        }
+        finally
+        {
+            job?.Dispose();
         }
     }
 

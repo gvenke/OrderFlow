@@ -33,6 +33,7 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
                 "Resource not found",
                 "The requested resource could not be found."),
 
+
             BadHttpRequestException ex => (
                 ex.StatusCode,
                 "Invalid HTTP request",

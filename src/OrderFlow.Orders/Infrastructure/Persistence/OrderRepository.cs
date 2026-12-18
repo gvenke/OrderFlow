@@ -12,39 +12,39 @@ public class OrderRepository(OrderFlowDbContext db) : IOrderRepository
             order, cancellationToken);
     }
 
-    public Task<Order?> GetByIdAsync(int id, CancellationToken cancellationToken)
+    public async Task<Order?> GetByIdAsync(int id, CancellationToken cancellationToken)
     {
-        return db.Orders
+        return await db.Orders
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 x => x.Id == id,
-                cancellationToken);
+                cancellationToken) ?? throw new KeyNotFoundException($"order id {id}  not found.");
     }
 
 
-    public Task<Order?> GetByIdForUpdateAsync(int id, CancellationToken cancellationToken)
+    public async Task<Order?> GetByIdForUpdateAsync(int id, CancellationToken cancellationToken)
     {
-        return db.Orders
+        return await db.Orders
             .FirstOrDefaultAsync(
                 x => x.Id == id,
-                cancellationToken);
+                cancellationToken) ?? throw new KeyNotFoundException($"order id {id}  not found.");
     }
 
-    public Task<Order?> GetByCorrelationIdForUpdateAsync(Guid correlationId, CancellationToken cancellationToken)
+    public async Task<Order?> GetByCorrelationIdForUpdateAsync(Guid correlationId, CancellationToken cancellationToken)
     {
-        return db.Orders
+        return await  db.Orders
             .FirstOrDefaultAsync(
                 x => x.CorrelationId == correlationId,
-                cancellationToken);
+                cancellationToken) ?? throw new KeyNotFoundException($"order correlationId {correlationId}  not found.");
     }
 
 
-    public Task<Order?> GetByCorrelationIdAsync(Guid correlationId, CancellationToken cancellationToken)
+    public async Task<Order?> GetByCorrelationIdAsync(Guid correlationId, CancellationToken cancellationToken)
     {
-        return db.Orders
+        return await  db.Orders
             .FirstOrDefaultAsync(
                 x => x.CorrelationId == correlationId,
-                cancellationToken);
+                cancellationToken) ?? throw new KeyNotFoundException($"order correlationId {correlationId}  not found.");
     }
 
     public async Task<bool> DeleteAsync(int id, CancellationToken cancellationToken)

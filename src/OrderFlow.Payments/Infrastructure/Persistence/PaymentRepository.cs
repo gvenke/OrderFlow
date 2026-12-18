@@ -36,7 +36,7 @@ public class PaymentRepository(PaymentsDbContext db) : IPaymentRepository
     private Task<Payment?> FindWithOrderLinkAsync(Guid paymentId, CancellationToken cancellationToken)
     {
         return db.Payments.AsNoTracking().Include(payment => payment.OrderPayment)
-            .SingleOrDefaultAsync(payment => payment.PaymentId == paymentId, cancellationToken);
+            .FirstOrDefaultAsync(payment => payment.PaymentId == paymentId, cancellationToken);
     }
 
     public async Task<IReadOnlyList<Payment>> FindByOrderIdAsync(Guid orderId, CancellationToken cancellationToken)
@@ -48,12 +48,12 @@ public class PaymentRepository(PaymentsDbContext db) : IPaymentRepository
             .ToListAsync(cancellationToken);
     }
 
-    public Task<Payment?> FindForUpdateAsync(Guid paymentId, CancellationToken cancellationToken) =>
-        db.Payments.SingleOrDefaultAsync(x => x.PaymentId == paymentId, cancellationToken);
+    public async Task<Payment> FindForUpdateAsync(Guid paymentId, CancellationToken cancellationToken) =>
+        await db.Payments.FirstOrDefaultAsync(x => x.PaymentId == paymentId, cancellationToken) ?? throw new KeyNotFoundException($"Payment {paymentId} was not found.");
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         db.SaveChangesAsync(cancellationToken);
 
-    public Task<Payment?> FindByIdAsync(Guid paymentId, CancellationToken cancellationToken) =>
-        db.Payments.AsNoTracking().SingleOrDefaultAsync(x => x.PaymentId == paymentId, cancellationToken);
+    public async Task<Payment> FindByIdAsync(Guid paymentId, CancellationToken cancellationToken) =>
+        await db.Payments.AsNoTracking().FirstOrDefaultAsync(x => x.PaymentId == paymentId, cancellationToken) ?? throw new KeyNotFoundException($"Payment {paymentId} was not found.");
 }

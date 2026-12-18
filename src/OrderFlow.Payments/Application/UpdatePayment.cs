@@ -13,8 +13,7 @@ public class UpdatePaymentHandler(IPaymentRepository repository)
         if (command.PaymentId == Guid.Empty)
             throw new DomainValidationException("A payment ID is required.");
 
-        var payment = await repository.FindForUpdateAsync(command.PaymentId, cancellationToken)
-            ?? throw new KeyNotFoundException("Payment was not found.");
+        var payment = await repository.FindForUpdateAsync(command.PaymentId, cancellationToken);
 
         var request = command.Request;
         payment.Update(request.PaymentDesc, request.PaymentAmt, request.Status);

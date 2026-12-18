@@ -19,12 +19,14 @@ public class Order
 
     public OrderStatus Status { get; set; }
 
+    public decimal Amount { get; set; }
+
     public DateTime CreatedAtUtc { get; private set; }
 
     // Required by EF Core
     private Order() { }
 
-    public static Order Create(Guid productId, int quantity)
+    public static Order Create(Guid productId, int quantity, decimal amount)
     {
         if (productId == Guid.Empty)
             throw new DomainValidationException(
@@ -34,12 +36,17 @@ public class Order
             throw new DomainValidationException(
                 "Quantity must be positive.");
 
+        if (amount <= 0)
+            throw new DomainValidationException(
+                "Amount must be positive.");
+
         return new Order
         {
             ProductId = productId,
             Quantity = quantity,
             Status = OrderStatus.AwaitingPayment,
-            CreatedAtUtc = DateTime.UtcNow
+            CreatedAtUtc = DateTime.UtcNow,
+            Amount = amount
         };
     }
 
@@ -52,10 +59,16 @@ public class Order
         Quantity = quantity;
     }
 
+    public void StartAwaitingInventory()
+    {
+        if (Status == OrderStatus.AwaitingPayment)
+            Status = OrderStatus.AwaitingInventory;
+    }
+
     public void StartProcessing()
     {
         // A late or duplicate message must not overwrite a newer status.
-        if (Status == OrderStatus.AwaitingPayment)
+        if (Status == OrderStatus.AwaitingInventory)
             Status = OrderStatus.Processing;
     }
 
@@ -76,7 +89,7 @@ public class Order
         if (Status == OrderStatus.Completed)
             return;
 
-        if (Status is not (OrderStatus.Processing or OrderStatus.AwaitingPayment or OrderStatus.Shipping or OrderStatus.ShippingFailed))
+        if (Status is not (OrderStatus.Processing or OrderStatus.AwaitingInventory or OrderStatus.AwaitingPayment or OrderStatus.Shipping or OrderStatus.ShippingFailed))
             throw new BusinessRuleException(
                 "Only processing orders can be completed.");
 
@@ -120,5 +133,6 @@ public enum OrderStatus
     Cancelled,
     AwaitingPayment,
     Shipping,
-    ShippingFailed
+    ShippingFailed,
+    AwaitingInventory
 }

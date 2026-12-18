@@ -1,3 +1,4 @@
+using OrderFlow.SharedInfrastructure.Testing;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -163,7 +164,7 @@ public class IntegrationTestSetup
         try
         {
             await StartServiceAsync("Payments", @"src\OrderFlow.Payments\OrderFlow.Payments.csproj", PaymentsAddress, context, payments: true);
-            using var api = new HttpClient { BaseAddress = PaymentsAddress, Timeout = TimeSpan.FromSeconds(30) };
+            using var api = new HttpClient { BaseAddress = PaymentsAddress, Timeout = TestServiceDebugging.AllowDebuggerTime(TimeSpan.FromSeconds(30)) };
             await test(api);
         }
         finally
@@ -209,6 +210,9 @@ public class IntegrationTestSetup
         startInfo.ArgumentList.Add("--project");
         startInfo.ArgumentList.Add(projectPath);
         startInfo.ArgumentList.Add("--no-launch-profile");
+        startInfo.ArgumentList.Add("--configuration");
+        startInfo.ArgumentList.Add(Debugger.IsAttached ? "Debug" : "Release");
+        TestServiceDebugging.Configure(startInfo);
 
         startInfo.Environment["DOTNET_ENVIRONMENT"] =
             "Development";
@@ -288,7 +292,7 @@ public class IntegrationTestSetup
 
         var stopwatch = Stopwatch.StartNew();
 
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(90))
+        while (stopwatch.Elapsed < TestServiceDebugging.AllowDebuggerTime(TimeSpan.FromSeconds(90)))
         {
             if (process is { HasExited: true })
             {

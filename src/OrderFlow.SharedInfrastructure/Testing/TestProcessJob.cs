@@ -3,9 +3,9 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace OrderFlow.IntegrationTests;
+namespace OrderFlow.SharedInfrastructure.Testing;
 
-internal class TestProcessJob : IDisposable
+public class TestProcessJob : IDisposable
 {
     private readonly SafeFileHandle _job;
 

@@ -8,8 +8,8 @@ namespace OrderFlow.Payments.Application;
 public interface IPaymentRepository
 {
     Task<IReadOnlyList<Payment>> FindByOrderIdAsync(Guid orderId, CancellationToken cancellationToken);
-    Task<Payment?> FindByIdAsync(Guid paymentId, CancellationToken cancellationToken);
-    Task<Payment?> FindForUpdateAsync(Guid paymentId, CancellationToken cancellationToken);
+    Task<Payment> FindByIdAsync(Guid paymentId, CancellationToken cancellationToken);
+    Task<Payment> FindForUpdateAsync(Guid paymentId, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
     Task<Payment> GetOrAddAsync(Payment payment, CancellationToken cancellationToken);
 }

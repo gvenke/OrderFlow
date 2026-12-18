@@ -9,6 +9,7 @@ using OrderFlow.SharedInfrastructure.Messaging;
 using OrderFlow.Infrastructure.Persistence;
 
 using OrderFlow.Infrastructure;
+using OrderFlow.Orders.Application.CQRS.Handlers;
 
 namespace OrderFlow.Orders;
 
@@ -18,17 +19,17 @@ public static class StartupExtensions
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddScoped<CreateOrderHandler>();
-        services.AddScoped<OrderService>();
+        services.AddScoped<GetOrderByIdHandler>();
+        services.AddScoped<GetOrderWorkflowStateHandler>();
+        services.AddScoped<GetAllOrdersHandler>();
+        //services.AddScoped<OrderService>();
         services.AddScoped<OrderEventService>();
         return services;
     }
 
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, Action<IBusRegistrationConfigurator>? configureBus = null)
     {
-        var connectionString = configuration
-            .GetConnectionString("OrderFlow")
-            ?? throw new InvalidOperationException(
-                "OrderFlow connection string is missing.");
+        var connectionString = configuration.GetConnectionString("OrderFlow") ?? throw new InvalidOperationException("OrderFlow connection string is missing.");
 
         services.AddDbContext<OrderFlowDbContext>(options =>
         {

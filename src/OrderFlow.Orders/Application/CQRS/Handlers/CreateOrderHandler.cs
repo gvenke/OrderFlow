@@ -12,14 +12,15 @@ public class CreateOrderHandler(IOrderRepository repository, IUnitOfWork unitOfW
     {
         var order = Order.Create(
             command.ProductId,
-            command.Quantity);
+            command.Quantity,
+            command.Amount);
 
         await repository.AddAsync(
             order, cancellationToken);
 
         // Save the order and its workflow event together.
         await publisher.PublishAsync(
-            new OrderCreated(order.CorrelationId, order.ProductId, order.Quantity),
+            new OrderCreated(order.CorrelationId, order.ProductId, order.Quantity, order.Amount),
             cancellationToken, commitChanges: false);
 
         await unitOfWork.SaveChangesAsync(
@@ -28,6 +29,6 @@ public class CreateOrderHandler(IOrderRepository repository, IUnitOfWork unitOfW
         return new CreateOrderResult(
             order.Id,
             order.CorrelationId,
-            order.Status);
+            order.Status, order.Amount);
     }
 }

@@ -5,6 +5,7 @@ using OrderFlow.SharedContracts.Events;
 namespace OrderFlow.Infrastructure.Messaging.Consumers;
 
 public class OrderStatusConsumer(OrderEventService service) :
+    IConsumer<InventoryAllocationStarted>,
     IConsumer<OrderProcessingStarted>,
     IConsumer<OrderCompleted>,
     IConsumer<OrderShippingStarted>,
@@ -13,6 +14,16 @@ public class OrderStatusConsumer(OrderEventService service) :
     IConsumer<OrderFailed>,
     IConsumer<OrderCancelled>
 {
+    public async Task Consume(ConsumeContext<InventoryAllocationStarted> context)
+    {
+        await service.ApplyAsync(
+            context.Message.CorrelationId,
+            order => order.StartAwaitingInventory(),
+            context.CancellationToken);
+
+        await context.Publish(new OrderAwaitingInventoryRecorded(context.Message.CorrelationId), context.CancellationToken);
+    }
+
     public async Task Consume(ConsumeContext<OrderProcessingStarted> context)
     {
         await service.ApplyAsync(

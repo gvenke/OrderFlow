@@ -64,7 +64,7 @@ public record PaymentAuthorizationFailed(Guid CorrelationId, string Reason) : IE
 public record PaymentCaptured(Guid CorrelationId, Guid PaymentId) : IEvent;
 
 public record PaymentCaptureFailed(Guid CorrelationId, Guid PaymentId, string Reason) : IEvent;
-public record OrderCreated(Guid CorrelationId, Guid ProductId, int Quantity) : IEvent;
+public record OrderCreated(Guid CorrelationId, Guid ProductId, int Quantity, decimal Amount) : IEvent;
 public record ShippingApprovalRequested(Guid CorrelationId) : IEvent;
 public record ShippingSucceeded(Guid CorrelationId) : IEvent;
 public record ShippingFailed(Guid CorrelationId) : IEvent;
@@ -89,6 +89,8 @@ public record StartInventoryWorkflow(Guid CorrelationId, Guid ProductId, int Qua
 public record InventoryAllocationSucceeded(Guid CorrelationId) : IEvent;
 public record OrderPaymentCaptured(Guid CorrelationId) : IEvent;
 public record OrderPaymentCaptureFailed(Guid CorrelationId, string Reason) : IEvent;
+public record InventoryAllocationStarted(Guid CorrelationId) : IEvent;
+public record OrderAwaitingInventoryRecorded(Guid CorrelationId) : IEvent;
 public record OrderProcessingRecorded(Guid CorrelationId) : IEvent;
 public record CommitInventory(Guid CorrelationId) : IEvent;
 public record InventoryCommitted(Guid CorrelationId) : IEvent;

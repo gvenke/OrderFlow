@@ -1,17 +1,20 @@
-using OrderFlow.Inventory.Infrastructure.Messaging;
 using MassTransit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.Health;
+using OrderFlow.Inventory.Infrastructure.Messaging;
 using OrderFlow.Inventory.Infrastructure.Messaging.Consumers;
 using OrderFlow.Inventory.Infrastructure.Persistence;
-using System.Data;
-
 using OrderFlow.SharedInfrastructure.Configuration;
+using OrderFlow.SharedInfrastructure.ExceptionHandling;
+using System.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 if (builder.Environment.IsDevelopment())
     builder.Configuration.InsertSharedUserSecrets();
+
+builder.Services.AddControllers();
+builder.Services.AddOrderFlowExceptionHandling();
 
 // Give the health listener its own port when the launcher supplies no URL or port.
 if (string.IsNullOrWhiteSpace(builder.Configuration["urls"])
@@ -89,7 +92,10 @@ builder.Services.AddHealthChecks()
 
 
 var app = builder.Build();
-
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseHttpsRedirection();
+app.MapControllers();
 app.MapOrderFlowHealthChecks();
 
 app.Run();

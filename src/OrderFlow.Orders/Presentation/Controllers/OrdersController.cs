@@ -2,26 +2,27 @@ using OrderFlow.Domain.Orders;
 using OrderFlow.SharedContracts.Events;
 using OrderFlow.SharedInfrastructure.Messaging;
 using Microsoft.AspNetCore.Mvc;
-using OrderFlow.Application.Services;
 using OrderFlow.Application.CQRS;
 using OrderFlow.SharedContracts.Requests;
 using OrderFlow.SharedContracts.Responses;
+using OrderFlow.Orders.Application.CQRS.Handlers;
 
 namespace OrderFlow.Orders.Presentation.Controllers;
 
 [ApiController]
 [Route("api/v1/orders")]
-public class OrdersController(CreateOrderHandler createOrder, OrderService service, IIntegrationEventPublisher publisher) : ControllerBase
+public class OrdersController(GetOrderWorkflowStateHandler handler, IIntegrationEventPublisher publisher) : ControllerBase
 {
     [HttpPost]
-    public async Task<ActionResult<CreateOrderResponse>> Create([FromBody] CreateOrderRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<CreateOrderResponse>> Create(CreateOrderHandler handler, [FromBody] CreateOrderRequest request, CancellationToken cancellationToken)
     {
 
         var command = new CreateOrderCommand(
             request.ProductId,
-            request.Quantity);
+            request.Quantity,
+            request.Amount);
 
-        var order = await createOrder.Handle(
+        var order = await handler.Handle(
             command,
             cancellationToken);
 
@@ -32,23 +33,19 @@ public class OrdersController(CreateOrderHandler createOrder, OrderService servi
     }
 
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<GetOrderResponse>> GetById(int id, CancellationToken cancellationToken)
+    public async Task<ActionResult<GetOrderResponse>> GetById(GetOrderByIdHandler handler, int id, CancellationToken cancellationToken)
     {
-        var order = await service.GetByIdAsync(
-            id, cancellationToken);
+        //var order = await service.GetByIdAsync( id, cancellationToken);
+        var result = await handler.Handle(id, cancellationToken);
+        return Ok(new GetOrderResponse(result.Id, result.Status.ToString(), result.ProductId, result.Quantity));
 
-        return order is null
-            ? NotFound()
-            : Ok(order);
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<GetOrderResponse>>> GetAll(CancellationToken cancellationToken)
+    public async Task<ActionResult<IReadOnlyList<GetOrderResponse>>> GetAll(GetAllOrdersHandler handler, CancellationToken cancellationToken)
     {
-        var orders = await service.GetAllAsync(
-            cancellationToken);
-
-        return Ok(orders);
+        var orders = await handler.Handle(cancellationToken);
+        return Ok(orders.Select(x => new GetOrderResponse(x.Id, x.Status.ToString(), x.ProductId, x.Quantity)));
     }
 
     [HttpDelete("{id:int}")]
@@ -94,12 +91,11 @@ public class OrdersController(CreateOrderHandler createOrder, OrderService servi
 
     private async Task<IActionResult> RequestAsync<T>(int id, Func<Guid, T> message, CancellationToken cancellationToken) where T : IEvent
     {
-        var order = await service.FindWorkflowAsync(id, cancellationToken);
-        if (order is null)
-            return NotFound();
+        var result = await handler.Handle(id, cancellationToken);
 
-        if (order.Value.Status is not (OrderStatus.Cancelled or OrderStatus.Completed or OrderStatus.Failed))
-            await publisher.PublishAsync(message(order.Value.CorrelationId), cancellationToken, true);
+        if (result.Status is not (OrderStatus.Cancelled or OrderStatus.Completed or OrderStatus.Failed))
+            await publisher.PublishAsync(message(result.CorrelationId), cancellationToken, true);
+ 
         return Accepted();
     }
 }

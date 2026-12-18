@@ -1,3 +1,4 @@
+using OrderFlow.SharedInfrastructure.Testing;
 using System.Data;
 using System.Net;
 using System.Net.Http.Json;
@@ -22,14 +23,14 @@ public class OrderWorkflowTests : IntegrationTestBase
     private static readonly HttpClient Api = new()
     {
         BaseAddress = new Uri(IntegrationTestSetup.ApiAddress, "/api/v1/orders/"),
-        Timeout = TimeSpan.FromSeconds(15)
+        Timeout = TestServiceDebugging.AllowDebuggerTime(TimeSpan.FromSeconds(15))
     };
 
     [TestMethod]
     public async Task CreatedOrderCanBeListedAndCancelled()
     {
         var productId = await SeedStockAsync(1);
-        var order = await CreateOrderAsync(productId, 1);
+        var order = await CreateOrderAsync(productId, 1, 24.97m);
         var saved = await GetOrderAsync(order.Id);
         Assert.AreEqual(productId, saved.ProductId);
         Assert.AreEqual(1, saved.Quantity);
@@ -43,7 +44,7 @@ public class OrderWorkflowTests : IntegrationTestBase
     [TestMethod]
     public async Task InvalidCreateReturnsBadRequest()
     {
-        using var response = await Api.PostAsJsonAsync("", new CreateOrderRequest(Guid.Empty, 0));
+        using var response = await Api.PostAsJsonAsync("", new CreateOrderRequest(Guid.Empty, 0, 0));
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
@@ -53,7 +54,7 @@ public class OrderWorkflowTests : IntegrationTestBase
         await IntegrationTestSetup.RunWithPaymentsAsync(TestContext, async payments =>
         {
             var productId = await SeedStockAsync(1);
-            var order = await CreateOrderAsync(productId, 1);
+            var order = await CreateOrderAsync(productId, 1, 24.97m);
             var correlationId = await GetCorrelationIdAsync(order.Id);
             await WaitForOrderStateAsync(correlationId, "AwaitingPayment");
 
@@ -90,7 +91,7 @@ public class OrderWorkflowTests : IntegrationTestBase
         await IntegrationTestSetup.RunWithPaymentsAsync(TestContext, async payments =>
         {
             var productId = await SeedStockAsync(1);
-            var order = await CreateOrderAsync(productId, 1);
+            var order = await CreateOrderAsync(productId, 1, 24.97m);
             var correlationId = await GetCorrelationIdAsync(order.Id);
             await WaitForOrderStateAsync(correlationId, "AwaitingPayment");
 
@@ -123,7 +124,7 @@ public class OrderWorkflowTests : IntegrationTestBase
     {
         var broker = RequireLocalBroker();
         var productId = await SeedStockAsync(1);
-        var order = await CreateOrderAsync(productId, 1);
+        var order = await CreateOrderAsync(productId, 1, 24.97m);
         var id = await GetCorrelationIdAsync(order.Id);
         await WaitForOrderStateAsync(id, "AwaitingPayment");
 
@@ -141,14 +142,14 @@ public class OrderWorkflowTests : IntegrationTestBase
     {
         var broker = RequireLocalBroker();
         var productId = await SeedStockAsync(0);
-        var order = await CreateOrderAsync(productId, 1);
+        var order = await CreateOrderAsync(productId, 1, 24.97m);
         var id = await GetCorrelationIdAsync(order.Id);
         await WaitForOrderStateAsync(id, "AwaitingPayment");
         Assert.IsNull(await ReservationStatusAsync(id));
 
         await AuthorizeAsync(broker, id);
         await WaitForAsync("Rejected", () => ReservationStatusAsync(id));
-        await WaitForAsync("Processing", async () => (await GetOrderAsync(order.Id)).Status);
+        Assert.AreEqual("AwaitingInventory", (await GetOrderAsync(order.Id)).Status);
         await WaitForAsync("AwaitingInventory", () => ReadAsync<string>("Inventory",
             "SELECT CurrentState FROM InventorySagaStates WHERE CorrelationId = @id", id));
 
@@ -160,6 +161,7 @@ public class OrderWorkflowTests : IntegrationTestBase
 
         await broker.PublishAsync(new InventoryStockUpdated(productId));
         await WaitForOrderStateAsync(id, "ReadyForShipping");
+        Assert.AreEqual("Processing", (await GetOrderAsync(order.Id)).Status);
         Assert.AreEqual("Reserved", await ReservationStatusAsync(id));
         Assert.AreEqual(1, await AvailableStockAsync(productId));
 
@@ -173,12 +175,35 @@ public class OrderWorkflowTests : IntegrationTestBase
     }
 
     [TestMethod]
+    public async Task CancellingWhileAwaitingInventorySettlesPaymentAndCancelsOrder()
+    {
+        var broker = RequireLocalBroker();
+        var productId = await SeedStockAsync(0);
+        var order = await CreateOrderAsync(productId, 1, 24.97m);
+        var id = await GetCorrelationIdAsync(order.Id);
+
+        await WaitForOrderStateAsync(id, "AwaitingPayment");
+        await AuthorizeAsync(broker, id);
+        await WaitForOrderStateAsync(id, "AwaitingInventory");
+        await WaitForAsync("Rejected", () => ReservationStatusAsync(id));
+        Assert.AreEqual("AwaitingInventory", (await GetOrderAsync(order.Id)).Status);
+
+        await CancelAsync(order.Id);
+        await AcknowledgePaymentSettlementAsync(broker, id);
+        await WaitForAsync("Cancelled", async () => (await GetOrderAsync(order.Id)).Status);
+
+        Assert.IsNull(await ReadPaymentStateAsync(id), "The payment saga should finalize after settlement.");
+        Assert.AreEqual("Released", await ReservationStatusAsync(id));
+        Assert.AreEqual(0, await AvailableStockAsync(productId));
+    }
+
+    [TestMethod]
     public async Task ConcurrentAuthorizedOrdersForLastUnitAllocateExactlyOnce()
     {
         var broker = RequireLocalBroker();
         var productId = await SeedStockAsync(1);
-        var first = await CreateOrderAsync(productId, 1);
-        var second = await CreateOrderAsync(productId, 1);
+        var first = await CreateOrderAsync(productId, 1, 24.97m);
+        var second = await CreateOrderAsync(productId, 1, 24.97m);
         var firstId = await GetCorrelationIdAsync(first.Id);
         var secondId = await GetCorrelationIdAsync(second.Id);
         await WaitForOrderStateAsync(firstId, "AwaitingPayment");
@@ -199,7 +224,7 @@ public class OrderWorkflowTests : IntegrationTestBase
     {
         var broker = RequireLocalBroker();
         var productId = await SeedStockAsync(1);
-        var order = await CreateOrderAsync(productId, 1);
+        var order = await CreateOrderAsync(productId, 1, 24.97m);
         var id = await GetCorrelationIdAsync(order.Id);
         await WaitForOrderStateAsync(id, "AwaitingPayment");
         await AuthorizeAsync(broker, id);
@@ -285,9 +310,9 @@ public class OrderWorkflowTests : IntegrationTestBase
             ?? throw new AssertFailedException($"Order {orderId} was not found."));
     }
 
-    private static async Task<CreateOrderResponse> CreateOrderAsync(Guid productId, int quantity)
+    private static async Task<CreateOrderResponse> CreateOrderAsync(Guid productId, int quantity, decimal amount)
     {
-        using var response = await Api.PostAsJsonAsync("", new CreateOrderRequest(productId, quantity));
+        using var response = await Api.PostAsJsonAsync("", new CreateOrderRequest(productId, quantity, amount));
         Assert.AreEqual(HttpStatusCode.Created, response.StatusCode, await response.Content.ReadAsStringAsync());
         var order = await response.Content.ReadFromJsonAsync<CreateOrderResponse>();
         Assert.IsNotNull(order);
@@ -384,7 +409,7 @@ public class OrderWorkflowTests : IntegrationTestBase
             throw new InvalidOperationException("The tracked test order was not found in the configured database.");
 
         var status = (await GetOrderAsync(orderId)).Status;
-        if (status is "Processing" or "AwaitingPayment" or "Shipping" or "ShippingFailed")
+        if (status is "Processing" or "AwaitingInventory" or "AwaitingPayment" or "Shipping" or "ShippingFailed")
         {
             await CancelAsync(orderId);
             if (status != "AwaitingPayment" && IntegrationTestSetup.LocalResources is { } broker)

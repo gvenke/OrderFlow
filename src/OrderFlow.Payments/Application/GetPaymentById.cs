@@ -12,8 +12,7 @@ public class GetPaymentByIdHandler(IPaymentRepository repository)
         if (query.PaymentId == Guid.Empty)
             throw new DomainValidationException("A payment ID is required.");
 
-        var payment = await repository.FindByIdAsync(query.PaymentId, cancellationToken)
-            ?? throw new KeyNotFoundException("Payment was not found.");
+        var payment = await repository.FindByIdAsync(query.PaymentId, cancellationToken);
 
         return PaymentResponse.From(payment);
     }

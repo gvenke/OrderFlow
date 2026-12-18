@@ -33,6 +33,9 @@ public class OrderFlowDbContext(DbContextOptions<OrderFlowDbContext> options, IC
             entity.Property(x => x.Quantity)
                 .IsRequired();
 
+            entity.Property(x => x.Amount)
+                .HasPrecision(18, 2);
+
             entity.Property(x => x.Status)
                 .HasConversion<string>()
                 .HasMaxLength(30)

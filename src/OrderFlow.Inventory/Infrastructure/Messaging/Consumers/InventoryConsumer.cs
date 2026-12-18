@@ -83,6 +83,7 @@ public class InventoryConsumer(InventoryDbContext db) :
         var token = context.CancellationToken;
         var reservation = await db.Reservations.SingleAsync(x => x.CorrelationId == correlationId, token);
         reservation.Commit();
+
         if (reservation.Status != ReservationStatus.Committed)
             throw new InvalidOperationException("Only allocated inventory can be committed.");
 

@@ -2,7 +2,8 @@
 
 public record CreateOrderRequest(
     Guid ProductId,
-    int Quantity);
+    int Quantity,
+    decimal Amount);
 
 public record UpdateOrderRequest(
     int Quantity);

@@ -92,6 +92,7 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
     public State StartingPaymentCancellation { get; private set; } = null!;
     public State StartingInventory { get; private set; } = null!;
     public State AwaitingInventory { get; private set; } = null!;
+    public State RecordingProcessing { get; private set; } = null!;
     public State ReadyForShipping { get; private set; } = null!;
     public State CapturingPayment { get; private set; } = null!;
     public State CancellingAfterCapture { get; private set; } = null!;
@@ -108,6 +109,7 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
     public Event<PaymentAuthorized> Authorized { get; private set; } = null!;
     public Event<PaymentAuthorizationFailed> AuthorizationFailed { get; private set; } = null!;
     public Event<PaymentWorkflowReady> PaymentReady { get; private set; } = null!;
+    public Event<OrderAwaitingInventoryRecorded> AwaitingInventoryRecorded { get; private set; } = null!;
     public Event<OrderProcessingRecorded> ProcessingRecorded { get; private set; } = null!;
     public Event<InventoryReserved> Allocated { get; private set; } = null!;
     public Event<ShippingApprovalRequested> ApproveShipping { get; private set; } = null!;
@@ -126,6 +128,7 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
         Configure(() => Authorized, waitForCreation: true);
         Configure(() => AuthorizationFailed, waitForCreation: true);
         Configure(() => PaymentReady);
+        Configure(() => AwaitingInventoryRecorded);
         Configure(() => ProcessingRecorded);
         Configure(() => Allocated);
         Configure(() => ApproveShipping);
@@ -160,7 +163,7 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
 
         During(StartingPayment,
             When(PaymentReady)
-                .Publish(c => new OrderProcessingStarted(c.Saga.CorrelationId))
+                .Publish(c => new InventoryAllocationStarted(c.Saga.CorrelationId))
                 .TransitionTo(StartingInventory),
             When(Cancel).TransitionTo(StartingPaymentCancellation));
 
@@ -169,14 +172,18 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
             .TransitionTo(CancellingPayment));
 
         During(StartingInventory,
-            When(ProcessingRecorded)
+            When(AwaitingInventoryRecorded)
                 .Send(InventoryQueue, c => new StartInventoryWorkflow(c.Saga.CorrelationId, c.Saga.ProductId, c.Saga.Quantity))
                 .TransitionTo(AwaitingInventory),
             When(Cancel)
                 .Send(PaymentQueue, c => new ClosePaymentWorkflow(c.Saga.CorrelationId, true))
                 .TransitionTo(CancellingPayment));
 
-        During(AwaitingInventory, When(Allocated).TransitionTo(ReadyForShipping));
+        During(AwaitingInventory, When(Allocated)
+            .Publish(c => new OrderProcessingStarted(c.Saga.CorrelationId))
+            .TransitionTo(RecordingProcessing));
+
+        During(RecordingProcessing, When(ProcessingRecorded).TransitionTo(ReadyForShipping));
 
         During(ReadyForShipping, When(ApproveShipping)
             .Send(PaymentQueue, c => new PaymentCaptureRequested(c.Saga.CorrelationId))
@@ -211,10 +218,11 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
             .Publish(c => new OrderShippingStarted(c.Saga.CorrelationId))
             .TransitionTo(Shipping));
 
-        During(AwaitingInventory, ReadyForShipping, Shipping, ShippingFailed,
-            When(Cancel)
-                .Send(InventoryQueue, c => new CloseInventoryWorkflow(c.Saga.CorrelationId, true))
-                .TransitionTo(CancellingInventory));
+        During(AwaitingInventory, CancelInventory());
+        During(RecordingProcessing, CancelInventory());
+        During(ReadyForShipping, CancelInventory());
+        During(Shipping, CancelInventory());
+        During(ShippingFailed, CancelInventory());
 
         During(CancellingInventory, When(InventoryClosed)
             .Send(PaymentQueue, c => new ClosePaymentWorkflow(c.Saga.CorrelationId, true))
@@ -244,6 +252,13 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
 
         OnUnhandledEvent(c => c.Ignore());
         SetCompletedWhenFinalized();
+    }
+
+    private EventActivityBinder<OrderState, OrderCancellationRequested> CancelInventory()
+    {
+        return When(Cancel)
+            .Send(InventoryQueue, c => new CloseInventoryWorkflow(c.Saga.CorrelationId, true))
+            .TransitionTo(CancellingInventory);
     }
 
     private void Configure<T>(Expression<Func<Event<T>>> message, bool waitForCreation = false) where T : class, IEvent

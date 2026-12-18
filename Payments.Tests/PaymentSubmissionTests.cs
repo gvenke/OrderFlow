@@ -55,6 +55,42 @@ public class PaymentSubmissionTests
     }
 
     [TestMethod]
+    public async Task GetByIdReturnsNotFoundForMissingPayment()
+    {
+        using var response = await PaymentsTestHost.Api.GetAsync($"api/v1/payments/{_paymentId}");
+
+        Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task UpdateReturnsNoContentAndGetReturnsUpdatedPayment()
+    {
+        var saved = await SubmitAsync(NewPayment());
+        var url = $"api/v1/payments/{saved.PaymentId}";
+        var request = new UpdatePaymentRequest("Updated payment description", 24.75m, "Settled");
+
+        using var update = await PaymentsTestHost.Api.PutAsJsonAsync(url, request);
+        Assert.AreEqual(HttpStatusCode.NoContent, update.StatusCode);
+
+        using var lookup = await PaymentsTestHost.Api.GetAsync(url);
+        Assert.AreEqual(HttpStatusCode.OK, lookup.StatusCode);
+        var expected = new RecordPaymentResponse(
+            saved.PaymentId, request.PaymentDesc, request.PaymentAmt, request.Status);
+        Assert.AreEqual(expected, await lookup.Content.ReadFromJsonAsync<RecordPaymentResponse>());
+    }
+
+    [TestMethod]
+    public async Task UpdateReturnsNotFoundForMissingPayment()
+    {
+        var payment = NewPayment();
+        var request = new UpdatePaymentRequest(payment.PaymentDesc, payment.PaymentAmt, payment.Status);
+
+        using var response = await PaymentsTestHost.Api.PutAsJsonAsync($"api/v1/payments/{_paymentId}", request);
+
+        Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [TestMethod]
     public async Task SubmissionWithBothIdsPersistsOneOrderLink()
     {
         var orderId = Guid.NewGuid();
