@@ -1,16 +1,21 @@
-﻿namespace OrderFlow.SharedContracts.Requests;
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace OrderFlow.SharedContracts.Requests;
 
 public record CreateOrderRequest(
-    Guid ProductId,
-    int Quantity,
-    decimal Amount);
+   [Required] Guid ProductId,
+    [Required, MinLength(1)] int Quantity,
+    [Required, MinLength(1)] decimal Amount);
 
 public record UpdateOrderRequest(
-    int Quantity);
+    [Required, MinLength(1)] int Quantity);
 
 public record RecordPaymentRequest(
-    Guid PaymentId, string PaymentDesc, decimal PaymentAmt, string Status, Guid? OrderID = null, Guid? CorrelationId = null);
+    [Required] Guid PaymentId, string PaymentDesc, [Required, MinLength(1)] decimal PaymentAmt, string Status, Guid? OrderID = null, Guid? CorrelationId = null);
 
-public record UpdatePaymentRequest(string PaymentDesc, decimal PaymentAmt, string Status);
+public record UpdatePaymentRequest(string PaymentDesc, [Required, MinLength(1)] decimal PaymentAmt, [Required] string Status);
 
-public record UpdateInventoryRequest(Guid ProductId, int Quantity);
+public record UpdateInventoryRequest([Required] Guid ProductId, [Required, MinLength(1)] int Quantity);
+
+public record LoginRequest([Required, StringLength(20)] string UserName, [Required] string Password);
+

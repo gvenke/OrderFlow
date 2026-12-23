@@ -25,3 +25,6 @@ public record GetProductResponse(
     Guid ProductId,
     string Name,
     decimal UnitPrice);
+
+public record LoginResponse(
+    string UserName, DateTimeOffset LoginTime, IReadOnlyCollection<string> Roles);

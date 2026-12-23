@@ -18,4 +18,5 @@
   </Folder>
   <Project Path="OrderFlow.Tests/OrderFlow.Tests.csproj" />
   <Project Path="Payments.Tests/Payments.Tests.csproj" />
+  <Project Path="src/OrderFlow.Users/OrderFlow.Users.csproj" Id="c14cb42b-b5da-4188-94ba-db28ddec1325" />
 </Solution>
