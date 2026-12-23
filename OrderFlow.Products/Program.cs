@@ -19,6 +19,8 @@ builder.Services.AddScoped<IUnitOfWork, PersistenceUnitOfWork<ProductsDbContext>
 builder.Services.AddScoped<IProductsRepository, ProductsRepository>();
 builder.Services.AddScoped<GetAllProductsHandler>();
 builder.Services.AddScoped<GetProductByIdHandler>();
+builder.Services.AddScoped<ValidateProductsHandler>();
+
 
 
 // Add services to the container.

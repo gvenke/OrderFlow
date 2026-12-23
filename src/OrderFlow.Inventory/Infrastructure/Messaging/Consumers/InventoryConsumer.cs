@@ -96,6 +96,10 @@ public class InventoryConsumer(InventoryDbContext db) :
         var waiting = await db.Set<InventoryState>()
             .Where(state => state.ProductId == context.Message.ProductId &&
                 state.CurrentState == nameof(InventoryStateMachine.AwaitingInventory))
+            .Join(db.Reservations.Where(reservation => reservation.Status == ReservationStatus.Rejected),
+                state => state.CorrelationId,
+                reservation => reservation.CorrelationId,
+                (state, reservation) => state)
             .Select(state => state.CorrelationId)
             .ToListAsync(context.CancellationToken);
 
@@ -108,8 +112,10 @@ public class InventoryConsumer(InventoryDbContext db) :
         if (command.ProductId == Guid.Empty || command.Quantity <= 0)
             return "The reservation requires a product and a positive quantity.";
 
-        var stock = await db.StockItems.SingleOrDefaultAsync(
-            x => x.ProductId == command.ProductId, cancellationToken);
+        var stock = await db.StockItems
+            // Keep a missing product key locked until the rejection is recorded.
+            .FromSqlInterpolated($"SELECT * FROM [StockItems] WITH (UPDLOCK, HOLDLOCK) WHERE [ProductId] = {command.ProductId}")
+            .SingleOrDefaultAsync(cancellationToken);
 
         if (stock is null)
             return "The product is missing from Inventory.";

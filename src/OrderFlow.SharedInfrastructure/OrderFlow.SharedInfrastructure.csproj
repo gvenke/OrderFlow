@@ -7,6 +7,8 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
+	  <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+	  <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="MassTransit" />
     <ProjectReference Include="..\OrderFlow.SharedContracts\OrderFlow.SharedContracts.csproj" />
   </ItemGroup>

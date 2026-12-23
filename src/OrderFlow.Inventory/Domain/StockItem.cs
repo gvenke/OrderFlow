@@ -9,6 +9,19 @@ public class StockItem
     public Guid ProductId { get; private set; }
     public int AvailableQuantity { get; private set; }
 
+    public StockItem(Guid productId, int availableQuantity)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(availableQuantity);
+        ProductId = productId;
+        AvailableQuantity = availableQuantity;
+    }
+
+    public void AddStock(int quantity)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(quantity);
+        AvailableQuantity = checked(AvailableQuantity + quantity);
+    }
+
     public bool TryReserve(int quantity)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
@@ -23,6 +36,6 @@ public class StockItem
     public void Return(int quantity)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
-        AvailableQuantity = checked(AvailableQuantity + quantity);
+        AddStock(quantity);
     }
 }

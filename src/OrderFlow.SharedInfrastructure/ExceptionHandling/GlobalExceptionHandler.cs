@@ -44,6 +44,11 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
                 "Invalid argument",
                 ex.Message),
 
+            DownstreamCallException ex => (
+                StatusCodes.Status502BadGateway,
+                "A downstream request failed",
+                ex.Message),
+
             _ => (
                 StatusCodes.Status500InternalServerError,
                 "Internal server error",

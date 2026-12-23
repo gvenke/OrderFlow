@@ -24,5 +24,11 @@ namespace OrderFlow.Products.Controllers
             var result = await handler.Handle(productId, cancellationToken);
             return Ok(new GetProductResponse(result.ProductId, result.Name, result.UnitPrice));
         }
+
+        [HttpPut("validate")]
+        public async Task<IActionResult> ValidateProducts([FromBody] IReadOnlyCollection<Guid> productIds, ValidateProductsHandler handler, CancellationToken cancellationToken)
+        {
+            return await handler.Handle(productIds, cancellationToken) ? NoContent() : BadRequest();
+        }
     }
 }

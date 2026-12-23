@@ -2,19 +2,30 @@ using MassTransit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using OrderFlow.Health;
+using OrderFlow.Inventory.Application;
+using OrderFlow.Inventory.Application.CQRS;
 using OrderFlow.Inventory.Infrastructure.Messaging;
 using OrderFlow.Inventory.Infrastructure.Messaging.Consumers;
 using OrderFlow.Inventory.Infrastructure.Persistence;
 using OrderFlow.SharedInfrastructure.Configuration;
 using OrderFlow.SharedInfrastructure.ExceptionHandling;
+using OrderFlow.SharedInfrastructure.Persistence;
 using System.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 if (builder.Environment.IsDevelopment())
     builder.Configuration.InsertSharedUserSecrets();
+builder.Services.AddOrderFlowExceptionHandling();
+builder.Services.AddScoped<UpdateInventoryHandler>();
 
 builder.Services.AddControllers();
-builder.Services.AddOrderFlowExceptionHandling();
+
+builder.Services.AddHttpClient("Products", client =>
+{
+    var baseUrl = builder.Configuration["Products:BaseUrl"]
+        ?? throw new InvalidOperationException("Products:BaseUrl is missing.");
+    client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/", UriKind.Absolute);
+});
 
 // Give the health listener its own port when the launcher supplies no URL or port.
 if (string.IsNullOrWhiteSpace(builder.Configuration["urls"])
@@ -39,6 +50,10 @@ var rabbitPassword = builder.Configuration["RabbitMq:Password"]
 builder.Services.AddDbContext<InventoryDbContext>(options =>
     options.UseSqlServer(connectionString));
 
+builder.Services.AddScoped<IInventoryRepository, InventoryRepository>();
+
+builder.Services.AddScoped<IUnitOfWork, PersistenceUnitOfWork<InventoryDbContext>>();
+
 builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<InventoryConsumer>();
@@ -53,7 +68,8 @@ builder.Services.AddMassTransit(x =>
     {
         // Resolve SQL lock table names from the EF model for the current schema.
         options.UseSqlServer(false);
-        options.IsolationLevel = IsolationLevel.Serializable;
+        options.IsolationLevel = IsolationLevel.RepeatableRead;
+        options.UseBusOutbox();
     });
 
     x.UsingRabbitMq((context, cfg) =>

@@ -15,5 +15,12 @@ namespace OrderFlow.Products.Infrastructure
         {
             return await  db.Products.AsNoTracking().FirstAsync(x => x.ProductId == productId, cancellationToken) ?? throw new KeyNotFoundException($"");
         }
+
+        public async Task<bool> ValidateList(IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken)
+        {
+            List<Guid> distinctIds = productIds.Distinct().ToList();
+            int validCount = await db.Products.CountAsync(x => distinctIds.Contains(x.ProductId));
+            return validCount == distinctIds.Count;
+        }
     }
 }

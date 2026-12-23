@@ -25,6 +25,7 @@ internal class IntegrationTestResources : IDisposable
 
         OrdersConnectionString = Required(settings, "ConnectionStrings:OrderFlow");
         InventoryConnectionString = Required(settings, "ConnectionStrings:Inventory");
+        ProductsConnectionString = Required(settings, "ConnectionStrings:Products");
         SagaConnectionString = Required(settings, "ConnectionStrings:SagaOrchestrator");
         _brokerHost = settings["RabbitMq:Host"] ?? "localhost";
         _brokerUser = Required(settings, "RabbitMq:Username");
@@ -44,6 +45,7 @@ internal class IntegrationTestResources : IDisposable
 
     public string OrdersConnectionString { get; }
     public string InventoryConnectionString { get; }
+    public string ProductsConnectionString { get; }
     public string SagaConnectionString { get; }
 
     public async Task PrepareAsync()
@@ -95,6 +97,7 @@ internal class IntegrationTestResources : IDisposable
     {
         startInfo.Environment["ConnectionStrings__OrderFlow"] = OrdersConnectionString;
         startInfo.Environment["ConnectionStrings__Inventory"] = InventoryConnectionString;
+        startInfo.Environment["ConnectionStrings__Products"] = ProductsConnectionString;
         startInfo.Environment["ConnectionStrings__SagaOrchestrator"] = SagaConnectionString;
         startInfo.Environment["RabbitMq__Host"] = _brokerHost;
         startInfo.Environment["RabbitMq__Username"] = _brokerUser;

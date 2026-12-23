@@ -16,7 +16,8 @@ public class IntegrationTestSetup
     private static IConfiguration? _deployedSettings;
 
     private static readonly Uri OrchestratorAddress = new("http://127.0.0.1:5101");
-    private static readonly Uri InventoryAddress = new("http://127.0.0.1:5102");
+    internal static Uri InventoryAddress { get; } = new("http://127.0.0.1:5102");
+    private static readonly Uri ProductsAddress = new("http://127.0.0.1:5104");
     private static readonly Uri PaymentsAddress = new("http://127.0.0.1:5103");
     internal static IntegrationTestResources? LocalResources => _resources;
     internal static Uri ApiAddress { get; private set; } = null!;
@@ -31,6 +32,7 @@ public class IntegrationTestSetup
         {
             "OrderFlow" => resources.OrdersConnectionString,
             "Inventory" => resources.InventoryConnectionString,
+            "Products" => resources.ProductsConnectionString,
             "SagaOrchestrator" => resources.SagaConnectionString,
             _ => throw new ArgumentOutOfRangeException(nameof(database), database, null)
         };
@@ -95,12 +97,15 @@ public class IntegrationTestSetup
             RequireAvailablePort(ApiAddress);
             RequireAvailablePort(OrchestratorAddress);
             RequireAvailablePort(InventoryAddress);
+            RequireAvailablePort(ProductsAddress);
             _resources = new IntegrationTestResources(settings);
             await _resources.PrepareAsync();
             if (OperatingSystem.IsWindows())
                 _processJob = new TestProcessJob();
 
             // Start one at a time to avoid concurrent builds.
+            await StartServiceAsync("Products", @"OrderFlow.Products\OrderFlow.Products.csproj", ProductsAddress, context, requiresMessagingSchema: false);
+
             await StartServiceAsync(
                 "Inventory",
                 @"src\OrderFlow.Inventory\OrderFlow.Inventory.csproj",
@@ -178,7 +183,7 @@ public class IntegrationTestSetup
         }
     }
 
-    private static async Task StartServiceAsync(string name, string relativeProjectPath, Uri address, TestContext context, bool payments = false)
+    private static async Task StartServiceAsync(string name, string relativeProjectPath, Uri address, TestContext context, bool payments = false, bool requiresMessagingSchema = true)
     {
         string projectPath = Path.Combine(
             _repositoryRoot,
@@ -222,6 +227,7 @@ public class IntegrationTestSetup
 
         startInfo.Environment["ASPNETCORE_URLS"] = address.GetLeftPart(UriPartial.Authority);
         _resources!.Configure(startInfo);
+        startInfo.Environment["Products__BaseUrl"] = ProductsAddress.AbsoluteUri;
 
         var process = new Process
         {
@@ -265,7 +271,7 @@ public class IntegrationTestSetup
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
-            await WaitForReadyAsync(name, address, process, payments);
+            await WaitForReadyAsync(name, address, process, payments, requiresMessagingSchema);
 
             context.WriteLine(
                 $"{name} ready (PID {process.Id})");
@@ -285,7 +291,7 @@ public class IntegrationTestSetup
 
     }
 
-    private static async Task WaitForReadyAsync(string name, Uri address, Process? process = null, bool payments = false)
+    private static async Task WaitForReadyAsync(string name, Uri address, Process? process = null, bool payments = false, bool requiresMessagingSchema = true)
     {
         // Payments exposes POST on this route and has no health endpoint.
         var url = new Uri(address, payments ? "/api/v1/payments" : "/health/ready");
@@ -310,8 +316,8 @@ public class IntegrationTestSetup
                 if (!payments && response.IsSuccessStatusCode)
                 {
                     // A healthy API could be pointed at the regular messaging schema.
-                    if (!response.Headers.TryGetValues("OrderFlow-Messaging-Schema", out var schemas)
-                        || !schemas.Contains("test"))
+                    if (requiresMessagingSchema && (!response.Headers.TryGetValues("OrderFlow-Messaging-Schema", out var schemas)
+                        || !schemas.Contains("test")))
                         throw new InvalidOperationException($"{name} is not running with the test messaging schema.");
 
                     return;

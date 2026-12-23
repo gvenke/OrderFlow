@@ -21,3 +21,11 @@ public class GetProductByIdHandler(IProductsRepository repository)
         return new GetProductResult(result.ProductId, result.Item, result.UnitPrice);
     }
 }
+
+public class ValidateProductsHandler(IProductsRepository repository)
+{
+    public async Task<bool> Handle(IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken)
+    {
+        return await repository.ValidateList(productIds, cancellationToken);
+    }
+}

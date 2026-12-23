@@ -141,8 +141,9 @@ public class OrderWorkflowTests : IntegrationTestBase
     public async Task StockUpdateRetriesAllocationAfterAuthorization()
     {
         var broker = RequireLocalBroker();
-        var productId = await SeedStockAsync(0);
-        var order = await CreateOrderAsync(productId, 1, 24.97m);
+        var productId = await SeedStockAsync(1);
+        await SeedCatalogProductAsync(productId);
+        var order = await CreateOrderAsync(productId, 2, 24.97m);
         var id = await GetCorrelationIdAsync(order.Id);
         await WaitForOrderStateAsync(id, "AwaitingPayment");
         Assert.IsNull(await ReservationStatusAsync(id));
@@ -153,13 +154,19 @@ public class OrderWorkflowTests : IntegrationTestBase
         await WaitForAsync("AwaitingInventory", () => ReadAsync<string>("Inventory",
             "SELECT CurrentState FROM InventorySagaStates WHERE CorrelationId = @id", id));
 
-        await using var inventory = await OpenAsync("Inventory");
-        await using var stock = inventory.CreateCommand();
-        stock.CommandText = "UPDATE StockItems SET AvailableQuantity = 2 WHERE ProductId = @id";
-        stock.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = productId;
-        Assert.AreEqual(1, await stock.ExecuteNonQueryAsync());
+        using var inventory = new HttpClient { BaseAddress = IntegrationTestSetup.InventoryAddress };
+        var unknownProductId = Guid.NewGuid();
+        using var invalidUpdate = await inventory.PutAsJsonAsync("/api/v1/inventory", new[]
+        {
+            new UpdateInventoryRequest(productId, 2),
+            new UpdateInventoryRequest(unknownProductId, 2)
+        });
+        Assert.AreEqual(HttpStatusCode.BadRequest, invalidUpdate.StatusCode);
+        Assert.AreEqual(1, await AvailableStockAsync(productId));
+        Assert.AreEqual("Rejected", await ReservationStatusAsync(id));
 
-        await broker.PublishAsync(new InventoryStockUpdated(productId));
+        using var update = await inventory.PutAsJsonAsync("/api/v1/inventory", new[] { new UpdateInventoryRequest(productId, 2) });
+        Assert.AreEqual(HttpStatusCode.NoContent, update.StatusCode, await update.Content.ReadAsStringAsync());
         await WaitForOrderStateAsync(id, "ReadyForShipping");
         Assert.AreEqual("Processing", (await GetOrderAsync(order.Id)).Status);
         Assert.AreEqual("Reserved", await ReservationStatusAsync(id));
@@ -169,7 +176,7 @@ public class OrderWorkflowTests : IntegrationTestBase
         await AcknowledgePaymentSettlementAsync(broker, id);
         await WaitForAsync("Cancelled", async () => (await GetOrderAsync(order.Id)).Status);
         Assert.AreEqual("Released", await ReservationStatusAsync(id));
-        Assert.AreEqual(2, await AvailableStockAsync(productId));
+        Assert.AreEqual(3, await AvailableStockAsync(productId));
         Assert.IsNull(await ReadAsync<string>("Inventory",
             "SELECT CurrentState FROM InventorySagaStates WHERE CorrelationId = @id", id));
     }
@@ -331,6 +338,24 @@ public class OrderWorkflowTests : IntegrationTestBase
     {
         return await Api.GetFromJsonAsync<GetOrderResponse>(id.ToString())
             ?? throw new AssertFailedException($"Order {id} returned no response body.");
+    }
+
+    private static async Task SeedCatalogProductAsync(Guid productId)
+    {
+        await using var products = await OpenAsync("Products");
+        await using var insert = products.CreateCommand();
+        insert.CommandText = "INSERT INTO Catalog (ProductId, Item, UnitPrice) VALUES (@id, 'Integration fixture', 1.00)";
+        insert.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = productId;
+        await insert.ExecuteNonQueryAsync();
+
+        IntegrationTestResources.AddCleanupTask(async () =>
+        {
+            await using var connection = await OpenAsync("Products");
+            await using var delete = connection.CreateCommand();
+            delete.CommandText = "DELETE FROM Catalog WHERE ProductId = @id";
+            delete.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = productId;
+            await delete.ExecuteNonQueryAsync();
+        });
     }
 
     private static async Task<Guid> SeedStockAsync(int quantity)
